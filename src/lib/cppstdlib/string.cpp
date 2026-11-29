@@ -115,6 +115,27 @@ String& String::operator=(const String &s) noexcept {
     return *this;
 }
 
+bool String::operator==(const String &s) const {
+    if (len != s.len) return false;
+    for (unsigned i = 0; i < len; ++i) {
+        if (data[i] != s.data[i]) return false;
+    }
+    return true;
+}
+
+bool String::operator==(const char *s) const {
+    if (!s) return len == 0;
+    return strcmp(data ? data : "", s) == 0;
+}
+
+bool String::operator!=(const String &s) const {
+    return !(*this == s);
+}
+
+bool String::operator!=(const char *s) const {
+    return !(*this == s);
+}
+
 std::strong_ordering String::operator<=>(const String &s) const {
     const unsigned common = len < s.len ? len : s.len;
     for (unsigned i = 0; i < common; i++) {

@@ -2,14 +2,6 @@
 
 StreamDeviceManager *sdm = nullptr;
 
-namespace {
-
-bool same_name(const String &a, const String &b) {
-    return (a <=> b) == 0;
-}
-
-}
-
 StreamDeviceManager::StreamDeviceManager(): space{}, id_count{1} {
     sdm = this;
 }
@@ -18,7 +10,7 @@ void StreamDeviceManager::regist(Stream *stream, String name) {
     if (!stream) return;
     if (!name.empty()) {
         for (auto &e : space)
-            if (same_name(e.name, name)) return;   // 先到先得
+            if (e.name == name) return;   // 先到先得
     }
     const unsigned id = id_count++;
     space.append(Entry{stream, id, name});
@@ -27,7 +19,7 @@ void StreamDeviceManager::regist(Stream *stream, String name) {
 void StreamDeviceManager::open(WinHandle &win, String name) {
     win.extra = nullptr;
     for (auto &e : space) {
-        if (same_name(e.name, name)) {
+        if (e.name == name) {
             win.extra = e.stream;
             return;
         }

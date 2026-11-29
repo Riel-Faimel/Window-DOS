@@ -18,9 +18,6 @@ void caller(size_t n, void *v) {
     );
 }
 
-// 构造函数里不建任何 loader：像 exCOM 这样的格式对象持有 WinHandle，
-// 而 WinHandle 要求 WindowManager 已经在场。TaskManager 比它先构造，
-// 所以注册推迟到第一次 load()——那时子系统都已经建好。
 TaskManager::MainLoader::MainLoader(): loader_l{} {}
 
 rtl::pair<TaskManager::MainLoader::ExceptionCode, void *> 
@@ -43,7 +40,7 @@ TaskManager::TaskManager():mainloader{}, pcb_l{} { taskmgr = this; }
 
 FexecExceptionCode TaskManager::exec(String filepath, size_t argc, void *argv) {
     WinHandle win{};
-    
+
     auto err1 = driverletterspace->open(win, filepath);
     if (err1) switch (err1) {
     case ClusterDeviceManagerDefination_OpenErrorCode_NoSuchDisk:
