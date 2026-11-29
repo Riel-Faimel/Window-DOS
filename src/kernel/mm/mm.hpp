@@ -2,53 +2,26 @@
 #define __kernel_mm_mm_hpp
 
 #include "phy.hpp"
+#include "imm.hpp"
 #include <global/new.hpp>
 #include <global/memory.hpp>
-#include <interface/mem/allocable.hpp>
-#include <interface/mem/krnlheapform.hpp>
+#include <HL/map>
 
 class MemoryManager {
-        /**
-         * kernel heap allocator
-         * when no paging, we use physical memory know from in paging
-         * 
-         * all of them offered alloc/dlloc function
-         * and called by operator new/delete
-         */
-    struct nopage : public mem::Allocable {
-        nopage(SuperBlock* page_base);
-        
-        mem::MemSpace alloc() override;
-        void dlloc(mem::MemSpace) override;
+    using ProtectMod = mem::ProtectMod;
+    using ImageMemoryManager = mem::ImageMemoryManager;
+    using MemSpace = mem::MemSpace;
 
-        void *alloc(mem::MemSpace, size_t, mem::Allocable::MemAttr) override;
-        void dlloc(mem::MemSpace, void *, size_t) override;
-
-        void *alloc(size_t) override;
-        void dlloc(void *, size_t) override;
-
-        void operator delete (void *) {}
-    };
-
-    nopage defaul;
-    mem::Allocable *al;
-
-
+    rtl::map<ProtectMod, ImageMemoryManager *>map;
 public:
     MemoryManager();
-    void set_allocator(mem::Allocable *(*newer)(mem::KernelHeapFormat::SuperBlock *));
-    mem::Allocable *allocator() const { return al; }
-
-    struct MemStatus {
-        size_t total_mem;
-        // total = alloced + free, used < alloced
-        size_t alloced_mem; // all the mem been alloced
-        size_t used_mem; // use for obj
-        size_t free_mem;
-    };
-    MemStatus status();
+    void append(ImageMemoryManager *, ProtectMod = ProtectMod::lower);
+    MemSpace alloc(ProtectMod = ProtectMod::lower);
+    void dlloc(MemSpace);
+    void *alloc(MemSpace, size_t, ImageMemoryManager::MemAttr);
+    void dlloc(MemSpace, void *, size_t);
 };
 
-extern MemoryManager *global_heap;
+extern MemoryManager memorymanager;
 
 #endif

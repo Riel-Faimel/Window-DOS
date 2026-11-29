@@ -120,10 +120,11 @@ void SATA_control::init_port(u8 id) {
 
     // 0. 先记链路状态：BIOS 可能已经把端口跑起来了，这时不该再 COMRESET。
     const u32 pre_det = p.SSTS & SSTS_DET_MASK;
+    LocalDebugInfo(
     const u32 sig_before = p.SIG;
     const u32 sctl_before = p.SCHL;
     const u32 cmd_orig = p.CMD;
-
+    )
     // 链路没起来时，把端口的供电/起转位打开再复位。
     // BIOS 有时把 POD/SUD 留成 0，盘就一直没有被上电/起转。
     const bool need_reset = (pre_det != SSTS_DET_PRESENT);

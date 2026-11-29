@@ -6,7 +6,8 @@
 #include <interface/knlobj/knlobj.hpp>
 #include <KrnlObjMgr/kom.hpp>
 #include <SrvDevMgr/DLS.hpp>
-#include <mm/mm.hpp>
+#include <mm/krnlheap.hpp>
+#include <mm/phy.hpp>
 
 // Executor context: SysVMThread keeps its state private, so the operation
 // functions (anonymous namespace in vmop.cpp) receive references to exactly

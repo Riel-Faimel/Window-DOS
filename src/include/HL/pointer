@@ -4,6 +4,41 @@
 #include <HL/bits/callable>
 #include <HL/bits/forward>
 #include <global/type.hpp>
+#include <global/memory.hpp>
+
+namespace rtl {
+    
+class dynamic_ptr {
+    using Address = mem::Address;
+    using ByteNum = mem::ByteNum;
+    Address ptr;
+    ByteNum len;
+public:
+    template<typename T>
+    dynamic_ptr(T *ptr_): ptr{ptr_}, len{sizeof(T)} {}
+    dynamic_ptr(void *ptr_): ptr{ptr_}, len{0} {}
+    dynamic_ptr(Address ptr_, ByteNum len_): ptr{ptr_}, len{len_} {}
+
+    void set_len(size_t len_) { len = ByteNum{len_}; }
+    template<typename T>
+    operator T *() {
+        if (
+            len == ByteNum{sizeof(T)} && 
+            static_cast<size_t>(static_cast<mem::Pointer<void>>(ptr)) % alignof(T) != 0
+        ) return reinterpret_cast<T *>(static_cast<size_t>(static_cast<mem::Pointer<void>>(ptr)));
+        else return nullptr;
+    }
+    dynamic_ptr &operator++ () {
+        ptr += len;
+        return *this;
+    }
+
+    constexpr std::strong_ordering operator <=> (const dynamic_ptr &oth) const { return ptr <=> oth.ptr; }
+    bool operator != (const dynamic_ptr &oth) const { return ptr != oth.ptr; }
+    bool operator == (const dynamic_ptr &oth) const { return ptr == oth.ptr; }
+};
+
+} // namespace rtl 
 
 namespace rtl {
 
@@ -26,10 +61,10 @@ public:
         return *this;
     }
 
-    sheath(T &) = delete;
-    sheath &operator= (T &) = delete;
-    sheath(sheath &) = delete;
-    sheath &operator= (sheath &) = delete;
+    sheath(const T &) = delete;
+    sheath &operator= (const T &) = delete;
+    sheath(const sheath &) = delete;
+    sheath &operator= (const sheath &) = delete;
 
     ~sheath(){ obj.~T(); }
 

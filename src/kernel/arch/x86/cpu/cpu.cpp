@@ -38,10 +38,6 @@ context{}, scheduler{context, context.create_thread(
 CPUInfo x86::get_info() { return info; }
 
 void x86::mem_protect() {
-    global_heap->set_allocator(
-        [](mem::Allocable::SuperBlock *sb) -> mem::Allocable *
-        { return new inpage{sb}; }
-    );
 }
 
 void x86::preempt() { context.start_preemption(); }
@@ -53,7 +49,7 @@ TCB *x86::run(void (*func)(size_t, void *), size_t argc, void *argv, mem::MemSpa
 
     // 句柄 → 硬件状态只在这里发生一次。
     // 不变式：run 只在 mem_protect 之后被调用，此时分配器一定是 inpage。
-    static_cast<inpage *>(global_heap->allocator())->to_hardware(ms, cr3, ldtr);
+    //static_cast<inpage *>(global_heap->allocator())->to_hardware(ms, cr3, ldtr);
 
     TCB *tcb = context.create_thread(
         (void *)func, argc, argv, cr3, ldtr,

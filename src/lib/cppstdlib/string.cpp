@@ -115,23 +115,32 @@ String& String::operator=(const String &s) noexcept {
     return *this;
 }
 
-bool String::operator==(const String &s) const {
-    if(len != s.len)return false;
-    for(unsigned i = 0;i < len;i++){
-        if(data[i] != s.data[i])return false;
+std::strong_ordering String::operator<=>(const String &s) const {
+    const unsigned common = len < s.len ? len : s.len;
+    for (unsigned i = 0; i < common; i++) {
+        const unsigned char a = static_cast<unsigned char>(data[i]);
+        const unsigned char b = static_cast<unsigned char>(s.data[i]);
+        if (a < b) return std::strong_ordering::less;
+        if (a > b) return std::strong_ordering::greater;
     }
-    return true;
+    if (len < s.len) return std::strong_ordering::less;
+    if (len > s.len) return std::strong_ordering::greater;
+    return std::strong_ordering::equal;
 }
 
-bool String::operator==(const char *s) const {
-    if(s == nullptr)return len == 0;
-    unsigned s_len = 0;
-    while(s[s_len])s_len++;
-    if(len != s_len)return false;
-    for(unsigned i = 0;i < len;i++){
-        if(data[i] != s[i])return false;
+std::strong_ordering String::operator<=>(const char *s) const {
+    const unsigned char *lhs =
+        reinterpret_cast<const unsigned char *>(data ? data : "");
+    const unsigned char *rhs =
+        reinterpret_cast<const unsigned char *>(s ? s : "");
+
+    while (*lhs && *lhs == *rhs) {
+        lhs++;
+        rhs++;
     }
-    return true;
+    if (*lhs < *rhs) return std::strong_ordering::less;
+    if (*lhs > *rhs) return std::strong_ordering::greater;
+    return std::strong_ordering::equal;
 }
 
 String& String::operator+=(const String &s) {

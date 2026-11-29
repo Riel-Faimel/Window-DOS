@@ -63,7 +63,6 @@ run: boot.img
 
 clean:
 	rmdir /s /q "$(BUILD_DIR)"
-	rmdir /s /q "$(ROOT_DIR)/gcm.cache"
 	del .\boot.img
 
 debug:

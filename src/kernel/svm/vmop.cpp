@@ -390,13 +390,13 @@ bool op_status(OpCtx &ctx, const Insn &in) {
     res->fs_len = fs_len;
 
     if (all || selector == static_cast<u32>(StatusSel::Mm)) {
-        auto m = global_heap
-            ? global_heap->status()
-            : MemoryManager::MemStatus{};
-        res->total_mem = m.total_mem;
-        res->alloced_mem = m.alloced_mem;
-        res->used_mem = m.used_mem;
-        res->free_mem = m.free_mem;
+        auto m = heap
+            ? heap->heap_status()
+            : mem::MemStatus{};
+        res->total_mem = static_cast<u64>(m.total_mem).low;
+        res->alloced_mem = static_cast<u64>(m.alloced_mem).low;
+        res->used_mem = static_cast<u64>(m.used_mem).low;
+        res->free_mem = static_cast<u64>(m.free_mem).low;
     }
 
     if (all || selector == static_cast<u32>(StatusSel::Page)) {

@@ -27,6 +27,8 @@ using size_t = unsigned;
 using uintptr_t = unsigned long;
 using intptr_t = long;
 
+#include <lib/compare>
+
 struct u64 {
     u32 high;
     u32 low;
@@ -66,58 +68,16 @@ struct u64 {
         return *this;
     }
     
-    constexpr bool operator==(const u64& other) const {
-        return high == other.high && low == other.low;
-    }
-    constexpr bool operator!=(const u64& other) const {
-        return high != other.high || low != other.low;
-    }
-    constexpr bool operator<(const u64& other) const {
-        if (high != other.high) {
-            return high < other.high;
+    constexpr bool operator == (const u64 &oth) const { return high == oth.high && low == oth.low; }
+    constexpr bool operator != (const u64 &oth) const { return high != oth.high || low != oth.low; }
+    constexpr std::strong_ordering operator <=> (const u64 &oth) const {
+        if (high > oth.high) return std::strong_ordering::greater;
+        else if (high < oth.high) return std::strong_ordering::less;
+        else {
+            if (low > oth.low) return std::strong_ordering::greater;
+            else if (low < oth.low) return std::strong_ordering::less;
+            else return std::strong_ordering::equal;
         }
-        return low < other.low;
-    }
-    constexpr bool operator>(const u64& other) const {
-        if (high != other.high) {
-            return high > other.high;
-        }
-        return low > other.low;
-    }
-    constexpr bool operator<=(const u64& other) const {
-        if (high != other.high) {
-            return high < other.high;
-        }
-        return low <= other.low;
-    }
-    constexpr bool operator>=(const u64& other) const {
-        if (high != other.high) {
-            return high > other.high;
-        }
-        return low >= other.low;
-    }
-
-    constexpr bool operator==(const u32& other) const {
-        return high == 0 && low == other;
-    }
-    constexpr bool operator!=(const u32& other) const {
-        return high != 0 || low != other;
-    }
-    constexpr bool operator<(const u32& other) const {
-        if (high != 0) { return false; }
-        return low < other;
-    }
-    constexpr bool operator>(const u32& other) const {
-        if (high != 0) { return high > 0; }
-        return low > other;
-    }
-    constexpr bool operator<=(const u32& other) const {
-        if (high != 0) { return false; }
-        return low <= other;
-    }
-    constexpr bool operator>=(const u32& other) const {
-        if (high != 0) { return high > 0; }
-        return low >= other;
     }
 
     constexpr u64 operator|(const u64& other) const { return u64(high | other.high, low | other.low); }

@@ -1,28 +1,22 @@
-#ifndef __include_interface_mem_krnlheapform_hpp
-#define __include_interface_mem_krnlheapform_hpp
+#pragma once
 
+#include <global/type.hpp>
 #include <global/memory.hpp>
 
 namespace mem {
 
 constexpr size_t SizeClassCount = 17;
-
-// 堆格式的常量。谁实现/使用这个格式都要用，所以放在格式自己的头里，
-// 不留在 mm 的私有头。
-#pragma GCC diagnostic push
 constexpr size_t MemClusterSize = 4096;
 constexpr u32 SuperBlockMagic = 'R'|'S'<<8|'B'<<16|'M'<<24;
 constexpr u32 PageHeadMagic = 'R'|'P'<<8|'H'<<16|'M'<<24;
 constexpr u16 ObjectHeadGuard = 'H'|'G'<<8;
 constexpr u16 ObjectTailGuard = 'T'|'G'<<8;
 constexpr u16 ObjectSingalGuard = 'S'|'P'<<8;
-#pragma GCC diagnostic pop
-
 constexpr u16 size_classes[SizeClassCount] = {
     16, 24, 32, 48, 64, 96, 128, 192, 256,
     384, 512, 768, 1024, 1536, 2048, 3072, 4096
 };
-
+    
 class KernelHeapFormat {
 protected:
 #pragma pack(push, 1)
@@ -37,7 +31,6 @@ protected:
         // naturally aligned and every size-class slot can stay 8-aligned.
         u16 _pad = 0;
     };
-    static_assert(sizeof(ObjHeader) == 8, "ObjHeader must keep payload 8-aligned");
     /**
      * with u16 tail_guard behand object
      */
@@ -119,17 +112,21 @@ protected:
      * include: input one L_Page, format and
      * regist into super block(need formated)
      */
-    void format(PagePackage);
+    void format(void *);
     PageHead *include(PagePackage);
 
-    static int size_to_level(u32 size);
-
-    // Every slot is rounded up to this alignment: the payload starts at
-    // box + sizeof(ObjHeader) and all slot starts are aligned too.
+    static constexpr int size_to_level(u32 size) {
+        u32 label = 0;
+        for (auto l : size_classes) {
+            if (l >= size) return label;
+            label++;
+        }
+        return -1;
+    }
+    
     static constexpr size_t HeapAlign = 8;
     static constexpr size_t slot_size(u32 level) {
-        const size_t raw =
-            sizeof(ObjHeader) + size_classes[level] + sizeof(u16);
+        const size_t raw = sizeof(ObjHeader) + size_classes[level] + sizeof(u16);
         return (raw + HeapAlign - 1) & ~(HeapAlign - 1);
     }
 
@@ -145,23 +142,15 @@ protected:
     SubZone *search_zone(void *, PageHead *);
 
     KernelHeapFormat(SuperBlock* page_base);
-public:
-    using SuperBlock = SuperBlock;
-
-    /**
-     * Heap accounting for MemoryManager::status().
-     * total: object-area capacity in the page list (metadata excluded)
-     * alloced: slot bytes handed to live objects
-     * used: payload bytes of live objects (size class, < alloced)
-     * free: free slot bytes + unformatted subzone bytes
-     * Invariant: total == alloced + free, used <= alloced.
-     */
-    static void heap_status(
-        const SuperBlock *sb,
-        size_t &total, size_t &alloced, size_t &used, size_t &free
-    );
 };
 
-}
+} // namespace mem 
 
-#endif
+struct KernelHeap : public mem::KernelHeapFormat {
+    mem::MemStatus heap_status();
+    KernelHeap();
+    void *alloc(size_t);
+    void dlloc(void *, size_t = -1);
+};
+
+extern KernelHeap *heap;

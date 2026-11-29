@@ -53,7 +53,7 @@ void inpage::enable_paging() {
     asm volatile ("mov %0, %%cr0" : : "r"(cr0) : "memory");
 }
 
-inpage::inpage(SuperBlock *s): Allocable{s} {
+inpage::inpage(): ImageMemoryManager{} {
     enable_paging();
 }
 
@@ -76,8 +76,8 @@ inpage::~inpage() {
  *   0xFFFFFFFF 无效
  *   其它       页目录物理地址
  */
-void inpage::to_hardware(mem::MemSpace space, size_t &cr3, u16 &ldtr) const {
-    const u32 id = static_cast<u32>(space);
+void inpage::to_hardware(void *space, size_t &cr3, u16 &ldtr) const {
+    const u32 id = reinterpret_cast<u32>(space);
 
     if (id == space_inherit) {
         // 句柄里没有硬件状态，继承只能向 CPU 要。
@@ -92,35 +92,26 @@ void inpage::to_hardware(mem::MemSpace space, size_t &cr3, u16 &ldtr) const {
 
 /* === 空间相关 === */
 
-mem::MemSpace inpage::alloc() {
-    if (!kernel_pd) return mem::MemSpace{space_invalid};   // 没有内核页目录，谈不上新空间
-
-    auto gen = physicalpage.aloc(mem::PageNum{1}, true);
-    auto it = gen.begin();
-    auto end = gen.end();
-    if (!(it != end)) return mem::MemSpace{space_invalid};
-
-    auto pkg = *it;
-    const u32 pd = static_cast<u32>(static_cast<mem::Pointer<u8>>(pkg.base));
-
-    __builtin_memset(reinterpret_cast<void *>(pd), 0, page_size);
-
-    // 新空间里内核代码与内核堆必须同样可达：复制内核页目录。
-    auto entries = reinterpret_cast<u32 *>(pd);
-    for (u32 i = 0; i < 1024; i++) entries[i] = kernel_pd[i];
-
-    return mem::MemSpace{pd};
+void *inpage::alloc() {
+    u32 *pd;
+    for (auto pkg : physicalpage.aloc(mem::PageNum{1}, true)) {
+        pd = static_cast<u32 *>(static_cast<mem::Pointer<u32>>(pkg.base));
+        __builtin_memset(static_cast<void *>(pd), 0, page_size);
+    }
+    // copy kernel mem pages
+    for (u32 i = 0; i < 1024; i++) pd[i] = kernel_pd[i];
+    return pd;
 }
 
-void inpage::dlloc(mem::MemSpace space) {
-    const u32 pd = static_cast<u32>(space);
+void inpage::dlloc(void *space) {
+    const u32 pd = reinterpret_cast<u32>(space);
     if (pd == space_inherit || pd == space_invalid) return;
     physicalpage.dloc({mem::Address{pd}, mem::PageNum{1}});
 }
 
-void *inpage::alloc(mem::MemSpace space, size_t size, mem::Allocable::MemAttr attr) {
+void *inpage::alloc(void *space, size_t size, MemAttr attr) {
     // 继承（0）是合法的：就在当前空间里拿页；只有无效句柄拒绝。
-    if (static_cast<u32>(space) == space_invalid || !size) return nullptr;
+    if (reinterpret_cast<u32>(space) == space_invalid || !size) return nullptr;
 
     const size_t pages = (size + page_size - 1) / page_size;
 
@@ -142,8 +133,8 @@ void *inpage::alloc(mem::MemSpace space, size_t size, mem::Allocable::MemAttr at
     return reinterpret_cast<void *>(base);
 }
 
-void inpage::dlloc(mem::MemSpace space, void *ptr, size_t size) {
-    if (static_cast<u32>(space) == space_invalid || !ptr) return;
+void inpage::dlloc(void *space, void *ptr, size_t size) {
+    if (reinterpret_cast<u32>(space) == space_invalid || !ptr) return;
 
     const size_t pages = (size + page_size - 1) / page_size;
     if (!pages) return;
@@ -152,72 +143,6 @@ void inpage::dlloc(mem::MemSpace space, void *ptr, size_t size) {
         mem::Address{reinterpret_cast<u32>(ptr)},
         mem::PageNum{static_cast<u32>(pages)}
     });
-}
-
-/* === 空间无关：内核堆在所有空间里都可达 === */
-
-void *inpage::alloc(size_t size) {
-    const int level = size_to_level(size);
-
-    if (level == -1) {
-        // 超过最大 size class：按整页分配。
-        const auto need = static_cast<mem::PageNum>(
-            mem::ByteNum{static_cast<u32>(size + sizeof(ObjHeader))}
-        );
-
-        auto gen = physicalpage.aloc(need, true);
-        auto it = gen.begin();
-        auto end = gen.end();
-        if (!(it != end)) return nullptr;
-
-        auto pkg = *it;
-        auto box = mem::Pointer<ObjHeader>{pkg.base};
-        if (box == (void *)-1) return nullptr;
-
-        box->pages = pkg.pages;
-        box->head_guard = mem::ObjectSingalGuard;
-        return box + 1;
-    }
-
-    auto &objzone = sb->free_zones[level];
-    if (objzone.obj_start == nullptr) {
-        if (!createzone(level)) return nullptr;
-    }
-
-    auto box = objzone.obj_start;
-    if (!box) return nullptr;
-
-    objzone.free_count--;
-    objzone.obj_start = box->next;
-
-    // level 要在构造之后再写：header 的 union 起始值是 next = nullptr。
-    new (box) ObjHeader{.next = nullptr, .head_guard = mem::ObjectHeadGuard};
-    box->level = level;
-    *reinterpret_cast<u16 *>(
-        reinterpret_cast<u8 *>(box + 1) + mem::size_classes[level]
-    ) = mem::ObjectTailGuard;
-
-    return box + 1;
-}
-
-void inpage::dlloc(void *ptr, size_t) {
-    if (!ptr) return;
-
-    auto *objhead = static_cast<ObjHeader *>(ptr) - 1;
-
-    if (objhead->head_guard == mem::ObjectSingalGuard) {
-        objhead->head_guard = 0;
-        physicalpage.dloc({
-            mem::Address{objhead},
-            static_cast<mem::PageNum>(objhead->pages)
-        });
-    } else if (objhead->head_guard == mem::ObjectHeadGuard) {
-        objhead->head_guard = 0;
-        auto &zone = sb->free_zones[objhead->level];
-        objhead->next = zone.obj_start;
-        zone.obj_start = objhead;
-        zone.free_count++;
-    }
 }
 
 } // namespace arch

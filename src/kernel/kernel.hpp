@@ -7,10 +7,11 @@ extern "C" {
 
 // kernel modes
 #include <global/macro.hpp>
-#include <arch/start.hpp>
+#include <startinfo>
 #include <arch/cpu.hpp>
 #include <id/id.hpp>
 #include <mm/mm.hpp>
+#include <mm/krnlheap.hpp>
 #include <PDS/pds.hpp>
 #include <SrvDevMgr/cdm.hpp>
 #include <SrvDevMgr/SDM.hpp>

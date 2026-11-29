@@ -1,16 +1,29 @@
 #pragma once
 
 #include "type.hpp"
+#include <lib/compare>
+
+class MemoryManager;
 
 namespace mem {
 
+enum class ProtectMod : u8 {
+    lower, // lower than non-protect and non-map
+    non_protect_non_map,
+    non_protect_map,
+    protect_non_map,
+    protect_map,
+    higher, // higher than protect and map
+};
+
 class MemSpace {
-    u32 id = 0;
+    ProtectMod mod = ProtectMod::lower;
+    friend class ::MemoryManager;
 public:
+    void *localid = nullptr;
     MemSpace() = default;
-    explicit constexpr MemSpace(u32 pd) : id{pd} {}
-    explicit constexpr operator u32() const { return id; }
-    explicit constexpr operator bool() const { return id != 0; }
+    MemSpace(ProtectMod mod_, void *localid_):
+    mod{mod_}, localid{localid_} {}
 };
     
 class PageNum {
@@ -26,10 +39,7 @@ public:
     PageNum &operator += (const PageNum &oth) { data += oth.data; return *this; }
     PageNum &operator -= (const PageNum &oth) { data -= oth.data; return *this; }
 
-    bool operator > (const PageNum &oth) const { return data > oth.data; }
-    bool operator < (const PageNum &oth) const { return data < oth.data; }
-    bool operator >= (const PageNum &oth) const { return data >= oth.data; }
-    bool operator <= (const PageNum &oth) const { return data <= oth.data; }
+    constexpr std::strong_ordering operator <=> (const PageNum &oth) const { return data <=> oth.data; }
 };
 
 class ByteNum {
@@ -48,6 +58,18 @@ public:
     ByteNum operator - (const ByteNum &oth) const { return ByteNum{data - oth.data}; }
     ByteNum &operator += (const ByteNum &oth) { data += oth.data; return *this; }
     ByteNum &operator -= (const ByteNum &oth) { data -= oth.data; return *this; }
+
+    constexpr bool operator == (const ByteNum &oth) const { return data == oth.data; }
+    constexpr bool operator != (const ByteNum &oth) const { return data != oth.data; }
+    constexpr std::strong_ordering operator <=> (const ByteNum &oth) const { return data <=> oth.data; }
+};
+
+struct MemStatus {
+    ByteNum total_mem;
+    // total = alloced + free, used < alloced
+    ByteNum alloced_mem; // all the mem been alloced
+    ByteNum used_mem; // use for obj
+    ByteNum free_mem;
 };
 
 class Address {
@@ -75,12 +97,7 @@ public:
 
     ByteNum operator - (const Address &oth) const { return ByteNum{data - oth.data}; }
 
-    bool operator > (const Address &oth) const { return data > oth.data; }
-    bool operator < (const Address &oth) const { return data < oth.data; }
-    bool operator >= (const Address &oth) const { return data >= oth.data; }
-    bool operator <= (const Address &oth) const { return data <= oth.data; }
-    
-    bool operator == (const Address &oth) const { return data == oth.data; }
+    constexpr std::strong_ordering operator <=> (const Address &oth) const { return data <=> oth.data; }
 
     operator void *() const {
         if (data.high) return nullptr;

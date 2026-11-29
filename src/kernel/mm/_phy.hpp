@@ -1,6 +1,6 @@
 #include "phy.hpp"
 
-#include <arch/start.hpp>
+#include <startinfo>
 #include <global/new.hpp>
 #include <HL/generator>
 #include <HL/utility>

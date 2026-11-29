@@ -1,6 +1,5 @@
 #include "kernel.hpp"
 
-// COMDebug：把控制台输出改到 COM1，便于没有屏幕的场合取内核日志。
 #ifdef COMDebug
 ostream kout{&comout};
 #else
@@ -9,7 +8,7 @@ ostream kout{&vgatextout};
 
 __attribute__((optimize("O0"), noreturn))
 void LoaderMain(){
-    MemoryManager global_heap;
+    KernelHeap global_heap;
     TaskManager taskmgr;
 
     // init first CPU

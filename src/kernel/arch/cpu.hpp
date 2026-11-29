@@ -71,22 +71,7 @@ class CPUList {
     arch::CPUIndex cpuidcountor{0};
     arch::CPU *root{nullptr};
 public:
-    void append(arch::CPU *cpu, arch::CPUIndex &cpuid) {
-        while(!countorlock.try_lock()){} {
-            if (root == nullptr) {
-                root = cpu;
-                cpuid = cpuidcountor;
-            } else for (auto cpup = root;cpup != nullptr;cpup = cpup->next_node()) {
-                if (cpup->next_node() == nullptr) {
-                    cpup->next_node() = cpu;
-                    cpuid = cpuidcountor;
-                    break;
-                }
-            }
-            ++cpuidcountor;
-        }
-        countorlock.unlock();
-    }
+    arch::CPUIndex append(arch::CPU *cpu);
 
     auto begin() const { return rtl::list_tranveser{root}.begin(); }
     auto end() const { return rtl::list_tranveser{root}.end(); }

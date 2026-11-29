@@ -2,6 +2,7 @@
 #define __include_HL_map
 #include <global/type.hpp>
 #include <HL/container>
+#include <HL/utility>
 
 template<typename T>
 size_t hash(const T& t);
@@ -32,6 +33,12 @@ private:
     Node** buckets_;
     size_t bucket_count_;
     size_t element_count_;
+
+    void ensure_buckets() {
+        if (bucket_count_ != 0) return;
+        bucket_count_ = 64;
+        buckets_ = new Node*[bucket_count_]();
+    }
 
     inline size_t get_bucket_index(const Key& key) const { return hash(key) % bucket_count_; }
     Node* find_node(const Key& key, size_t index) const {
@@ -66,7 +73,7 @@ private:
     }
 
     inline void check_load_factor() {
-        if (element_count_ * 4 > bucket_count_ * 3) {
+        if (bucket_count_ && element_count_ * 4 > bucket_count_ * 3) {
             rehash(bucket_count_ * 2);
         }
     }
@@ -109,6 +116,9 @@ public:
                 }
             }
         }
+        pair<Key, Value> operator*() const {
+            return rtl::pair<Key, Value>{current_->key, current_->value};
+        }
         const Key& key() const { return current_->key; }
         Value& value() const { return current_->value; }
         iterator& operator++() {
@@ -127,9 +137,14 @@ public:
             return !(*this == other);
         }
     };
-    explicit map(size_t bucket_count = 64)
-    :bucket_count_{bucket_count}, element_count_{0}{
-        buckets_ = new Node*[bucket_count_]();
+    // Default construction is allocation-free. The first insertion reserves
+    // buckets lazily; use map(n) when the bucket count must be explicit.
+    map()
+    : buckets_{nullptr}, bucket_count_{0}, element_count_{0} {}
+
+    explicit map(size_t bucket_count)
+    : buckets_{nullptr}, bucket_count_{bucket_count}, element_count_{0}{
+        if (bucket_count_) buckets_ = new Node*[bucket_count_]();
     }
     map(map&& other) noexcept : 
     buckets_{other.buckets_}, bucket_count_{other.bucket_count_},
@@ -146,6 +161,7 @@ public:
     }
     
     Value& operator[](const Key& key) {
+        ensure_buckets();
         size_t index = get_bucket_index(key);
         Node* existing = find_node(key, index);
         
@@ -160,15 +176,18 @@ public:
         return new_node->value;
     }
     Value* find(const Key& key) {
+        if (bucket_count_ == 0) return nullptr;
         size_t index = get_bucket_index(key);
         Node* node = find_node(key, index);
         return node ? &node->value : nullptr;
     }
     bool exists(const Key& key) const {
+        if (bucket_count_ == 0) return false;
         size_t index = get_bucket_index(key);
         return find_node(key, index) != nullptr;
     }
     bool erase(const Key& key) {
+        if (bucket_count_ == 0) return false;
         size_t index = get_bucket_index(key);
         Node* curr = buckets_[index];
         Node* prev = nullptr;
