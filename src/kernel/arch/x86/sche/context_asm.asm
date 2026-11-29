@@ -16,6 +16,8 @@ _Sint_sche:
     cli
     push dword 0
     push eax
+    mov eax, 0x30
+    mov fs, eax
     mov eax, esp
     ; | eax | code | ...
     ; ^ eax
