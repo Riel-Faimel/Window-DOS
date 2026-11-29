@@ -7,7 +7,7 @@
 #include <interface/knlobj/knlobj.hpp>
 #include <interface/hardev/drvhead.hpp>
 #include <drv/bus/PCI/pci.hpp>
-#include <mm/mm.hpp>
+#include <mm/phy.hpp>
 #undef LocalDebug
 #include <global/macro.hpp>
 #include <KrnlObjMgr/kom.hpp>

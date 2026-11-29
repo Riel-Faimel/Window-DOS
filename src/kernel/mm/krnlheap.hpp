@@ -6,16 +6,6 @@
 namespace mem {
 
 constexpr size_t SizeClassCount = 17;
-constexpr size_t MemClusterSize = 4096;
-constexpr u32 SuperBlockMagic = 'R'|'S'<<8|'B'<<16|'M'<<24;
-constexpr u32 PageHeadMagic = 'R'|'P'<<8|'H'<<16|'M'<<24;
-constexpr u16 ObjectHeadGuard = 'H'|'G'<<8;
-constexpr u16 ObjectTailGuard = 'T'|'G'<<8;
-constexpr u16 ObjectSingalGuard = 'S'|'P'<<8;
-constexpr u16 size_classes[SizeClassCount] = {
-    16, 24, 32, 48, 64, 96, 128, 192, 256,
-    384, 512, 768, 1024, 1536, 2048, 3072, 4096
-};
     
 class KernelHeapFormat {
 protected:
@@ -115,21 +105,6 @@ protected:
     void format(void *);
     PageHead *include(PagePackage);
 
-    static constexpr int size_to_level(u32 size) {
-        u32 label = 0;
-        for (auto l : size_classes) {
-            if (l >= size) return label;
-            label++;
-        }
-        return -1;
-    }
-    
-    static constexpr size_t HeapAlign = 8;
-    static constexpr size_t slot_size(u32 level) {
-        const size_t raw = sizeof(ObjHeader) + size_classes[level] + sizeof(u16);
-        return (raw + HeapAlign - 1) & ~(HeapAlign - 1);
-    }
-
     SubZone* createzone(u32 level);
     void deletezone(SubZone* zone);
     void format_subzone(SubZone *, u32);
@@ -142,6 +117,25 @@ protected:
     SubZone *search_zone(void *, PageHead *);
 
     KernelHeapFormat(SuperBlock* page_base);
+    
+
+    constexpr static size_t HeapAlign = 8;
+    constexpr static u16 size_classes[SizeClassCount] = {
+        16, 24, 32, 48, 64, 96, 128, 192, 256,
+        384, 512, 768, 1024, 1536, 2048, 3072, 4096
+    };
+    constexpr static size_t slot_size(u32 level) {
+        const size_t raw = sizeof(KernelHeapFormat::ObjHeader) + size_classes[level] + sizeof(u16);
+        return (raw + HeapAlign - 1) & ~(HeapAlign - 1);
+    }
+    constexpr static int size_to_level(u32 size) {
+        u32 label = 0;
+        for (auto l : size_classes) {
+            if (l >= size) return label;
+            label++;
+        }
+        return -1;
+    }
 };
 
 } // namespace mem 

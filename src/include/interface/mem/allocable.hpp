@@ -6,31 +6,28 @@
 namespace mem {
     
 struct ImageMemoryMap {
-    Address image;
     Address preimage;
+    void *image;
     ByteNum len;
+
+    bool operator== (const ImageMemoryMap &oth) const {
+        return image == oth.image && preimage == oth.preimage && len == oth.len;
+    }
 };
 
-class ImageMemoryManager {
+class ImageMemoryUnit {
 public:
-    struct MemAttr {
-        u32 want = 0; // image memory address which want to get
-        u16 align = 0; // 0 = default 4KB
-        u8 ring = 0; // 0 = kernel
-        u8 read : 1 = 0;
-        u8 write : 1 = 0;
-        u8 exec : 1 = 0;
-    };
+    virtual void onmod(ImageMemoryUnit *prev) = 0;
+    virtual void offmod() = 0;
 
     // MemSpace create/delete
     virtual void *alloc() = 0;
     virtual void dlloc(void *) = 0;
 
-    // alloc memory of MemSpace
-    virtual void *alloc(void *, size_t, MemAttr attr) = 0;
-    virtual void dlloc(void *, void *, size_t) = 0;
+    virtual bool map(void *, ImageMemoryMap, MemAttr) = 0;
+    virtual void unmap(void *, ImageMemoryMap) = 0;
 
-    virtual ~ImageMemoryManager() = default;
+    virtual ~ImageMemoryUnit() = default;
 };
     
 } // namespace mem 

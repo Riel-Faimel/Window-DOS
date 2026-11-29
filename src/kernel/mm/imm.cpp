@@ -1,0 +1,211 @@
+#include "_imm.hpp"
+
+void *ImageMemoryManager::MemSpaceNode::operator new(size_t) {
+    return pool.alloc();
+}
+void ImageMemoryManager::MemSpaceNode::operator delete(void *ptr) {
+    pool.dlloc(ptr);
+}
+
+ImageMemoryManager::ImageMemoryManager():
+imu_l{arch::IMMModMap}, root{.sr{
+    .map_l = nullptr,
+    .local = nullptr,
+    .fa_n = nullptr,
+    .next = nullptr,
+    .son_l = nullptr,
+    .mod = ProtectMod::non_protect_non_map,
+}} {}
+void ImageMemoryManager::append_cpu(arch::CPU &cpu, ProtectMod mod) {
+    if (cpu.get_mod() == mod) return;
+    imu_l[mod]->onmod(imu_l[cpu.get_mod()]);
+    cpu.set_mod(mod);
+}
+MemSpace ImageMemoryManager::alloc(MemSpace parent, ProtectMod mod) {
+    if (!parent.data) parent = MemSpace{&root};
+
+    ImageMemoryUnit *unit = imu_l[mod];
+    if (!unit) return {};
+    auto &fa_node = static_cast<MemSpaceNode *>(parent.data)->sr;
+
+    void *local = unit->alloc();
+    if (!local) return {};
+
+    auto *node = static_cast<MemSpaceNode *>(pool.alloc());
+    if (!node) {
+        unit->dlloc(local);
+        return {};
+    }
+
+    new (&node->sr) MemSpaceNode::SpaceRecord {
+        .map_l = nullptr,
+        .local = local,
+        .fa_n = &fa_node,
+        .next = fa_node.son_l,
+        .son_l = nullptr,
+        .mod = mod,
+    };
+    fa_node.son_l = &node->sr;
+    return MemSpace{node};
+}
+void ImageMemoryManager::dlloc(MemSpace ms) {
+    if (!ms.data || ms.data == &root) return;
+
+    auto &space = static_cast<MemSpaceNode *>(ms.data)->sr;
+
+    while (space.son_l) {
+        auto *child = space.son_l;
+        dlloc(MemSpace{reinterpret_cast<MemSpaceNode *>(child)});
+    }
+
+    while (space.map_l) {
+        auto *record = space.map_l;
+        space.map_l = record->next;
+
+        ImageMemoryUnit *unit = imu_l[space.mod];
+        if (unit) unit->unmap(space.local, record->data);
+        pool.dlloc(record);
+    }
+
+    ImageMemoryUnit *unit = imu_l[space.mod];
+    if (unit) unit->dlloc(space.local);
+
+    auto *parent = space.fa_n;
+    if (parent) {
+        auto **link = &parent->son_l;
+        while (*link && *link != &space) link = &(*link)->next;
+        if (*link) *link = space.next;
+    }
+
+    pool.dlloc(&space);
+}
+bool ImageMemoryManager::map_prepare(
+    MemSpaceNode &node, const ImageMemoryMap &mmap,
+    MemSpaceNode::MapRecord **root_record
+) {
+    auto *record = static_cast<MemSpaceNode *>(pool.alloc());
+    if (!record) return false;
+
+    new (&record->mr) MemSpaceNode::MapRecord{
+        .data = mmap,
+        .next = node.sr.map_l,
+    };
+    node.sr.map_l = &record->mr;
+    if (!*root_record) *root_record = &record->mr;
+
+    for (auto *child = node.sr.son_l; child; child = child->next) {
+        if (!map_prepare(
+            *reinterpret_cast<MemSpaceNode *>(child), mmap, root_record
+        )) return false;
+    }
+    return true;
+}
+
+bool ImageMemoryManager::map_one(
+    MemSpaceNode &node, const ImageMemoryMap &mmap, mem::MemAttr attr
+) {
+    ImageMemoryUnit *unit = imu_l[node.sr.mod];
+    bool ok = unit && unit->map(node.sr.local, mmap, attr);
+
+    if (!ok && node.sr.mod != ProtectMod::defaul_) {
+        ImageMemoryUnit *def = imu_l[ProtectMod::defaul_];
+        ok = def && def->map(node.sr.local, mmap, attr);
+    }
+    if (!ok) return false;
+
+    for (auto *child = node.sr.son_l; child; child = child->next) {
+        if (!map_one(
+            *reinterpret_cast<MemSpaceNode *>(child), mmap, attr
+        )) return false;
+    }
+    return true;
+}
+
+void ImageMemoryManager::unmap_tree(
+    MemSpaceNode &node, const ImageMemoryMap &mmap
+) {
+    auto **link = &node.sr.map_l;
+    while (*link) {
+        auto *record = *link;
+        if (!(record->data == mmap)) {
+            link = &record->next;
+            continue;
+        }
+
+        *link = record->next;
+
+        ImageMemoryUnit *unit = imu_l[node.sr.mod];
+        if (unit) unit->unmap(node.sr.local, mmap);
+
+        if (node.sr.mod != ProtectMod::defaul_) {
+            ImageMemoryUnit *def = imu_l[ProtectMod::defaul_];
+            if (def && def != unit) def->unmap(node.sr.local, mmap);
+        }
+
+        pool.dlloc(record);
+    }
+
+    for (auto *child = node.sr.son_l; child; child = child->next) {
+        unmap_tree(*reinterpret_cast<MemSpaceNode *>(child), mmap);
+    }
+}
+
+MapHandle ImageMemoryManager::map(MemSpace ms, ImageMemoryMap mmap, mem::MemAttr attr) {
+    if (!ms.data) ms = MemSpace{&root};
+
+    MemSpaceNode::MapRecord *root_record = nullptr;
+
+    if (!map_prepare(*static_cast<MemSpaceNode *>(ms.data), mmap, &root_record)) {
+        unmap_tree(*static_cast<MemSpaceNode *>(ms.data), mmap);
+        return {};
+    }
+
+    if (!map_one(*static_cast<MemSpaceNode *>(ms.data), mmap, attr)) {
+        unmap_tree(*static_cast<MemSpaceNode *>(ms.data), mmap);
+        return {};
+    }
+
+    return MapHandle{root_record};
+}
+void ImageMemoryManager::unmap(MemSpace ms, MapHandle handle) {
+    if (!handle.data) return;
+    if (!ms.data) ms = MemSpace{&root};
+
+    auto *target = static_cast<MemSpaceNode::MapRecord *>(handle.data);
+    unmap_tree(*static_cast<MemSpaceNode *>(ms.data), target->data);
+}
+
+void ImageMemoryManager::move(MemSpace ms, ProtectMod from, ProtectMod to)
+{
+    if (!ms.data) ms = MemSpace{&root};
+    auto &space = static_cast<MemSpaceNode *>(ms.data)->sr;
+    if (space.mod != from) return;
+
+    ImageMemoryUnit *old_unit = imu_l[from];
+    ImageMemoryUnit *new_unit = imu_l[to];
+    if (!old_unit || !new_unit || old_unit == new_unit) return;
+
+    // 1. 为新空间准备 local
+    void *new_local = new_unit->alloc();
+    if (!new_local) return;
+
+    // 2. 把所有映射复制到新 local；任意失败则回滚
+    for (auto *record = space.map_l; record; record = record->next) {
+        if (!new_unit->map(new_local, record->data, MemAttr{})) {
+            for (auto *undo = space.map_l; undo != record; undo = undo->next) {
+                new_unit->unmap(new_local, undo->data);
+            }
+            new_unit->dlloc(new_local);
+            return;
+        }
+    }
+
+    // 3. 新映射全部成功后再切换
+    for (auto *record = space.map_l; record; record = record->next) {
+        old_unit->unmap(space.local, record->data);
+    }
+    old_unit->dlloc(space.local);
+
+    space.local = new_local;
+    space.mod = to;
+}

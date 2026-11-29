@@ -137,13 +137,10 @@ public:
             return !(*this == other);
         }
     };
-    // Default construction is allocation-free. The first insertion reserves
-    // buckets lazily; use map(n) when the bucket count must be explicit.
-    map()
-    : buckets_{nullptr}, bucket_count_{0}, element_count_{0} {}
+    map(): buckets_{nullptr}, bucket_count_{0}, element_count_{0} {}
 
-    explicit map(size_t bucket_count)
-    : buckets_{nullptr}, bucket_count_{bucket_count}, element_count_{0}{
+    explicit map(size_t bucket_count): 
+    buckets_{nullptr}, bucket_count_{bucket_count}, element_count_{0}{
         if (bucket_count_) buckets_ = new Node*[bucket_count_]();
     }
     map(map&& other) noexcept : 

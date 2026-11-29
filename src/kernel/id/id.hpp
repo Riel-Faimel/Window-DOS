@@ -2,7 +2,7 @@
 #define __kernel_DescripTable_id_hpp
 
 #include <global/type.hpp>
-#include <arch/cpu.hpp>
+#include <arch/arch.hpp>
 #include <HL/container>
 
 enum class IRQ : unsigned char {

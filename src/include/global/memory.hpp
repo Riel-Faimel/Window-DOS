@@ -3,6 +3,7 @@
 #include "type.hpp"
 #include <lib/compare>
 
+class ImageMemoryManager;
 class MemoryManager;
 
 namespace mem {
@@ -14,16 +15,33 @@ enum class ProtectMod : u8 {
     protect_non_map,
     protect_map,
     higher, // higher than protect and map
+    defaul_, // fallback backend when the selected backend cannot map
 };
 
 class MemSpace {
-    ProtectMod mod = ProtectMod::lower;
+    void *data;
+    MemSpace(void *data_): data{data_} {}
+    friend class ::ImageMemoryManager;
+public:
+    MemSpace(): data{nullptr} {}
+};
+
+class MapHandle {
+    void *data;
+    MapHandle(void *data_): data{data_} {}
+    friend class ::ImageMemoryManager;
     friend class ::MemoryManager;
 public:
-    void *localid = nullptr;
-    MemSpace() = default;
-    MemSpace(ProtectMod mod_, void *localid_):
-    mod{mod_}, localid{localid_} {}
+    MapHandle(): data{nullptr} {}
+};
+
+struct MemAttr {
+    u32 want = 0; // image memory address which want to get
+    u16 align = 0; // 0 = default 4KB
+    u8 ring = 0; // 0 = kernel
+    u8 read : 1 = 0;
+    u8 write : 1 = 0;
+    u8 exec : 1 = 0;
 };
     
 class PageNum {

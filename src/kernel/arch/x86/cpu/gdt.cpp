@@ -92,6 +92,39 @@ unsigned GDT::create_gate(
     return 0;
 }
 
+bool GDT::set_segment(
+    unsigned selector, void *Segment_base, u32 Segment_limit,
+    GDTType Type, u8 ring, bool is1B_or_4K
+) {
+    const unsigned index = selector / sizeof(GDTEntry);
+    if (!index || index >= limit) return false;
+
+    auto &d = entries[index].Segment_Descript;
+    d.Segment_limit_low = Segment_limit & 0xFFFF;
+    d.Base_address_low = reinterpret_cast<u32>(Segment_base) & 0xFFFF;
+    d.Base_address_middle =
+        (reinterpret_cast<u32>(Segment_base) >> 16) & 0xFF;
+    d.Type = Type;
+    d.not_a_system_descriptor = 1;
+    d.ring = ring;
+    d.exist_segment = 1;
+    d.Segment_limit_high = (Segment_limit >> 16) & 0xF;
+    d.AVL = 0;
+    d.is_64_long_mode = 0;
+    d.is32_or16 = 1;
+    d.is1B_or_4K = is1B_or_4K ? 1 : 0;
+    d.Base_address_high =
+        (reinterpret_cast<u32>(Segment_base) >> 24) & 0xFF;
+    return true;
+}
+
+void GDT::clear_segment(unsigned selector) {
+    const unsigned index = selector / sizeof(GDTEntry);
+    if (!index || index >= limit) return;
+    entries[index].nul[0] = 0;
+    entries[index].nul[1] = 0;
+}
+
 unsigned GDT::create_tss(
     void *base_addr, u32 seg_lim, GDT::GateType type, 
     u8 ring, bool open_4k_granularity

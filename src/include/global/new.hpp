@@ -3,8 +3,6 @@
 
 #include <global/type.hpp>
 
-struct MemoryManager;
-
 void *operator new(size_t);
 void *operator new[](size_t);
 inline void *operator new(size_t, void *ptr) { return ptr; }

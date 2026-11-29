@@ -15,16 +15,16 @@ enum class StatusModule : u32 {
 };
 
 bool status_module_from_name(const String &name, StatusModule &out) {
-    if (name == String("all"))   { out = StatusModule::All;  return true; }
-    if (name == String("mm") ||
-        name == String("heap") ||
-        name == String("memory")){ out = StatusModule::Mm;   return true; }
-    if (name == String("page") ||
-        name == String("paging")){ out = StatusModule::Page; return true; }
-    if (name == String("obj") ||
-        name == String("objects")){ out = StatusModule::Obj; return true; }
-    if (name == String("fs") ||
-        name == String("drives")){ out = StatusModule::Fs;   return true; }
+    if (text_eq(name, "all"))   { out = StatusModule::All;  return true; }
+    if (text_eq(name, "mm") ||
+        text_eq(name, "heap") ||
+        text_eq(name, "memory")){ out = StatusModule::Mm;   return true; }
+    if (text_eq(name, "page") ||
+        text_eq(name, "paging")){ out = StatusModule::Page; return true; }
+    if (text_eq(name, "obj") ||
+        text_eq(name, "objects")){ out = StatusModule::Obj; return true; }
+    if (text_eq(name, "fs") ||
+        text_eq(name, "drives")){ out = StatusModule::Fs;   return true; }
 
     u32 v;
     if (parse_hex(name, v) && v <= static_cast<u32>(StatusModule::Fs)) {
@@ -171,7 +171,7 @@ void BasicShell::compile(ShellNode &re, const rtl::array<String> &words,
 
 BasicShell::Var *BasicShell::find_var(const String &name) {
     for (unsigned i = 0; i < var_n; i++)
-        if (vars[i].name == name) return &vars[i];
+        if (text_eq(vars[i].name, name)) return &vars[i];
     return nullptr;
 }
 
@@ -232,7 +232,7 @@ bool BasicShell::parse_cond(const String &cond, String &left, String &op, String
 // 条件结果（≤> 的 -1/0/1）里，要比哪几个值才跳。
 // Jc 不弹栈，所以可以连发多条，共用同一份「目标 + Ordering」。
 void BasicShell::emit_cond_jumps(ShellNode &re, const String &op, bool jump_true) {
-    const s32 t = (op == String("<")) ? -1 : (op == String("==")) ? 0 : 1;
+    const s32 t = text_eq(op, "<") ? -1 : text_eq(op, "==") ? 0 : 1;
 
     for (s32 v = -1; v <= 1; v++) {
         const bool hit = jump_true ? (v == t) : (v != t);
@@ -271,7 +271,7 @@ bool BasicShell::emit_cond(ShellNode &re, const String &cond, bool jump_true) {
 // Type name = value
 bool BasicShell::emit_assign(ShellNode &re, const String &text) {
     auto words = split_args(text);
-    if (words.get_size() < 4 || words[2] != String("=")) {
+    if (words.get_size() < 4 || text_ne(words[2], "=")) {
         re.ok = false;
         re.error = String("bad assignment: ") + text;
         return false;
@@ -279,9 +279,9 @@ bool BasicShell::emit_assign(ShellNode &re, const String &text) {
 
     const String &tn = words[0];
     Value::TypeID type = Value::TypeID::Nil;
-    if (tn == String("Int"))      type = Value::TypeID::Int;
-    else if (tn == String("Obj")) type = Value::TypeID::Obj;
-    else if (tn == String("Ref")) type = Value::TypeID::Ref;
+    if (text_eq(tn, "Int"))      type = Value::TypeID::Int;
+    else if (text_eq(tn, "Obj")) type = Value::TypeID::Obj;
+    else if (text_eq(tn, "Ref")) type = Value::TypeID::Ref;
     else {
         re.ok = false;
         re.error = String("unknown type: ") + tn;
@@ -381,8 +381,8 @@ bool BasicShell::emit_stmt(ShellNode &re, const String &text) {
     auto words = split_args(t);
     if (words.get_size() >= 2) {
         const String &tn = words[0];
-        if ((tn == String("Int") || tn == String("Obj") ||
-             tn == String("Ref")) &&
+        if ((text_eq(tn, "Int") || text_eq(tn, "Obj") ||
+             text_eq(tn, "Ref")) &&
             t.find("=") != (unsigned)-1)
             return emit_assign(re, t);
     }
@@ -455,9 +455,9 @@ bool BasicShell::compile_while(ShellNode &re, const String &text) {
 }
 
 bool BasicShell::compile_script(ShellNode &re, const String &text) {
-    if (text.length() > 6 && text.substr(0, 6) == String("while("))
+    if (text.length() > 6 && text_eq(text.substr(0, 6), "while("))
         return compile_while(re, text);
-    if (text.length() > 3 && text.substr(0, 3) == String("if("))
+    if (text.length() > 3 && text_eq(text.substr(0, 3), "if("))
         return compile_if(re, text);
     return emit_stmt(re, text);
 }
@@ -474,7 +474,7 @@ bool BasicShell::read(ShellNode &re) {
 
     // help 是纯前端的东西（它打印命令表），不编译成指令：留一个空程序给 main 识别。
     auto words = split_args(t);
-    if (words.get_size() > 0 && words[0] == String("help")) return true;
+    if (words.get_size() > 0 && text_eq(words[0], "help")) return true;
 
     compile_script(re, t);
     return true;

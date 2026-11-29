@@ -1,6 +1,5 @@
 #pragma GCC optimize("Os")
 #include "_cpu.hpp"
-#include <id/id.hpp>
 
 namespace arch {
 
@@ -38,6 +37,7 @@ context{}, scheduler{context, context.create_thread(
 CPUInfo x86::get_info() { return info; }
 
 void x86::mem_protect() {
+    imagememorymanager.append_cpu(*this, mem::ProtectMod::higher);
 }
 
 void x86::preempt() { context.start_preemption(); }

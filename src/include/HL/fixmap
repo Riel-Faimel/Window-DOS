@@ -1,0 +1,74 @@
+#ifndef __include_HL_fixmap
+#define __include_HL_fixmap
+
+#include <global/type.hpp>
+#include <HL/utility>
+
+namespace rtl {
+
+// Non-owning view over a compile-time table of key/value pairs.
+// The number of entries is determined by the array, not by a fixed capacity.
+template<typename Key, typename Value>
+class fix_map {
+    const rtl::pair<Key, Value> *data_;
+    size_t size_;
+
+public:
+    constexpr fix_map() noexcept : data_{nullptr}, size_{0} {}
+
+    template<size_t N>
+    constexpr fix_map(const rtl::pair<Key, Value> (&data)[N]) noexcept
+        : data_{data}, size_{N} {}
+
+    constexpr fix_map(const rtl::pair<Key, Value> *data, size_t size) noexcept
+        : data_{data}, size_{size} {}
+
+    constexpr Value operator[](const Key &key) const {
+        for (size_t i = 0; i < size_; ++i) {
+            if (data_[i].key == key) return data_[i].value;
+        }
+        return Value{};
+    }
+
+    constexpr size_t size() const { return size_; }
+    constexpr bool empty() const { return size_ == 0; }
+
+    class iterator {
+        const rtl::pair<Key, Value> *data_;
+        size_t index_;
+
+    public:
+        constexpr iterator(const rtl::pair<Key, Value> *data, size_t index)
+            : data_{data}, index_{index} {}
+
+        constexpr const rtl::pair<Key, Value> &operator*() const {
+            return data_[index_];
+        }
+
+        constexpr iterator &operator++() {
+            ++index_;
+            return *this;
+        }
+
+        constexpr iterator operator++(int) {
+            iterator tmp = *this;
+            ++(*this);
+            return tmp;
+        }
+
+        constexpr bool operator==(const iterator &other) const {
+            return data_ == other.data_ && index_ == other.index_;
+        }
+
+        constexpr bool operator!=(const iterator &other) const {
+            return !(*this == other);
+        }
+    };
+
+    constexpr iterator begin() const { return iterator{data_, 0}; }
+    constexpr iterator end() const { return iterator{data_, size_}; }
+};
+
+} // namespace rtl
+
+#endif

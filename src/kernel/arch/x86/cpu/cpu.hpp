@@ -3,7 +3,6 @@
 
 #include <arch/cpu.hpp>
 #include <global/type.hpp>
-#include <mm/mm.hpp>
 
 #include "gdt.hpp"
 #include "idt.hpp"
@@ -46,6 +45,7 @@ public:
 
     // segmention control
     const GDT &get_gdt() const { return gdt; }
+    GDT &get_gdt() { return gdt; }
 };
 
 } // namespace arch

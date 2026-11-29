@@ -9,6 +9,20 @@ using namespace svm;
 
 namespace {
 
+// String 目前没有显式 ==；用 <=> 做内容比较，避免退化成指针比较。
+inline bool text_eq(const String &a, const String &b) {
+    return (a <=> b) == 0;
+}
+inline bool text_eq(const String &a, const char *b) {
+    return (a <=> b) == 0;
+}
+inline bool text_ne(const String &a, const String &b) {
+    return !text_eq(a, b);
+}
+inline bool text_ne(const String &a, const char *b) {
+    return !text_eq(a, b);
+}
+
 // 编译器自己用的槽：Open 解析出来的对象放在这一格，随后用 Ref 引用它。
 constexpr u32 disk_slot = 60;
 
@@ -65,10 +79,10 @@ constexpr unsigned table_n = sizeof(table) / sizeof(table[0]);
 
 inline const BasicShell::OpInfo *op_lookup(const String &name) {
     for (unsigned i = 0; i < table_n; i++)
-        if (name == table[i].name) return &table[i];
+        if (text_eq(name, table[i].name)) return &table[i];
 
     // The command is documented as Status; accept the lowercase spelling too.
-    if (name == String("status")) {
+    if (text_eq(name, "status")) {
         for (unsigned i = 0; i < table_n; i++)
             if (table[i].op == Op::Status) return &table[i];
     }

@@ -10,7 +10,7 @@ __attribute__((optimize("O0"), noreturn))
 void LoaderMain(){
     KernelHeap global_heap;
     TaskManager taskmgr;
-
+    
     // init first CPU
     CurruentArchitecture cpu0{};
     cpu0.preempt();

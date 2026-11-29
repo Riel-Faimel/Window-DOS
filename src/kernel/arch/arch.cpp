@@ -1,18 +1,17 @@
 #include "cpu.hpp"
 #include <id/id.hpp>
+#include <mm/imm.hpp>
 
 CPUList cpu_list;
 
 arch::CPU::CPU() {
     interrupt_distributor.append_cpu(*this);
+        imagememorymanager.append_cpu(*this);
     cpuid = cpu_list.append(this);
 }
 
 arch::CPUIndex CPUList::append(arch::CPU *cpu) {
     arch::CPUIndex re;
-    auto reg = [cpu]() {
-        interrupt_distributor.append_cpu(*cpu);
-    };
     while(!countorlock.try_lock()){} {
         if (root == nullptr) {
             root = cpu;
@@ -28,4 +27,10 @@ arch::CPUIndex CPUList::append(arch::CPU *cpu) {
     }
     countorlock.unlock();
     return re;
+}
+
+arch::CPU &CPUList::operator[](arch::CPUIndex cpuid) {
+    for (auto &cpu : *this) if (cpu.get_id() == cpuid) {
+        return cpu;
+    }
 }

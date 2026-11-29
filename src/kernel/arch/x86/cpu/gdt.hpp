@@ -30,6 +30,12 @@ public:
         bool is_64_long_mode = false, bool isnot_System_segment = true, bool AVL = false
     );
 
+    bool set_segment(
+        unsigned selector, void *base, u32 limit, GDTType type,
+        u8 ring, bool is1B_or_4K = true
+    );
+    void clear_segment(unsigned selector);
+
     unsigned create_gate(
         void *offset, u16 Segment, GateType type,
         u8 params_count, u8 ring = 0x00

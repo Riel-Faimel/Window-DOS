@@ -1,25 +1,31 @@
-#ifndef __kernel_mm_mm_hpp
-#define __kernel_mm_mm_hpp
+#ifndef __kernel_mm_mm
+#define __kernel_mm_mm
 
-#include "phy.hpp"
-#include "imm.hpp"
-#include <global/new.hpp>
+#include <global/type.hpp>
 #include <global/memory.hpp>
-#include <HL/map>
 
 class MemoryManager {
-    using ProtectMod = mem::ProtectMod;
-    using ImageMemoryManager = mem::ImageMemoryManager;
-    using MemSpace = mem::MemSpace;
+    struct Allocation {
+        void *image = nullptr;
+        mem::Address preimage{0u};
+        mem::PageNum pages{};
+        mem::MemSpace space{};
+        mem::MapHandle handle{};
 
-    rtl::map<ProtectMod, ImageMemoryManager *>map;
+        Allocation *next_free = nullptr;
+        Allocation *next_used = nullptr;
+        bool used = false;
+    };
+
+    Allocation *free_list = nullptr;
+    Allocation *used_list = nullptr;
+
+    bool grow();
+
 public:
     MemoryManager();
-    void append(ImageMemoryManager *, ProtectMod = ProtectMod::lower);
-    MemSpace alloc(ProtectMod = ProtectMod::lower);
-    void dlloc(MemSpace);
-    void *alloc(MemSpace, size_t, ImageMemoryManager::MemAttr);
-    void dlloc(MemSpace, void *, size_t);
+    void *alloc(mem::MemSpace, size_t, mem::MemAttr);
+    void dlloc(mem::MemSpace, void *, size_t);
 };
 
 extern MemoryManager memorymanager;

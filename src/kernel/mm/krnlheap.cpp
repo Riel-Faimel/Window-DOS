@@ -1,3 +1,4 @@
+#pragma GCC optimize("Os")
 #include "_krnlheap.hpp"
 
 using namespace mem;

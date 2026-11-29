@@ -5,7 +5,7 @@ AS = nasm
 
 CTMP =
 CBASE = -m32 -nostdlib -fno-builtin -fno-stack-protector \
-        -Wall -Wextra -Wno-invalid-offsetof -ffreestanding -MMD -MP\
+        -Wall -Wextra -ffreestanding -MMD -MP\
 		-c -I $(SRC_DIR)include/ -I $(SRC_DIR)include/lib/ \
 		-I $(SRC_DIR)kernel/ -I $(SRC_DIR)bootloader/ -O2 -D_x86 $(CTMP)
 
@@ -14,11 +14,8 @@ CBASE += -DCOMDebug
 endif
 
 CFLAGS = $(CBASE) -Werror=implicit-int
-
-# 不再用 C++ 模块（cppm 已换成 hpp/cpp），所以去掉 -fmodules-ts 和 gcm.cache
-# 那一套依赖修补。RTTI 全局打开：dynamic_cast 读的是对象自己的 vtable，
-# 只有每个多态类型的 vtable 都带 typeinfo 才能跨 TU 正确识别。
-CPPBASE = $(CBASE) -nodefaultlibs -frtti -fno-use-cxa-atexit -fno-function-sections -mno-sse
+CPPBASE = $(CBASE) -nodefaultlibs -frtti -fno-use-cxa-atexit \
+	-Wno-invalid-offsetof -fno-function-sections -mno-sse
 CPPFLAGS = $(CPPBASE) -fno-exceptions
 CPPEXCEPTION = $(CPPBASE) -fexceptions
 CPPRTTI = $(CPPBASE) -fno-exceptions

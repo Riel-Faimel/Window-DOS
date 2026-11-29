@@ -1,35 +1,114 @@
 #include "_mm.hpp"
+#include "imm.hpp"
+#include <global/new.hpp>
 using namespace mem;
 
 #pragma GCC optimize("Os")
 
 PhysicalPage physicalpage;
+ImageMemoryManager imagememorymanager;
 MemoryManager memorymanager;
 
-MemoryManager::MemoryManager(): map{} {}
-void MemoryManager::append(ImageMemoryManager *imm, ProtectMod mod) {
-    if (!map.exists(mod)) map[mod] = imm;
-    else delete imm;
-}
-MemSpace MemoryManager::alloc(ProtectMod modneed) {
-    for (auto [mod, imm] : map) {
-        if (mod == modneed)
-        return {mod, imm->alloc()};
+bool MemoryManager::grow() {
+    constexpr size_t page_size = 4096u;
+    constexpr size_t per_page = page_size / sizeof(Allocation);
+    static_assert(per_page > 0u);
+
+    for (auto pkg : physicalpage.aloc(PageNum{1}, true)) {
+        auto *base = static_cast<u8 *>(static_cast<void *>(pkg.base));
+        if (!base) break;
+
+        for (size_t i = 0; i < per_page; ++i) {
+            auto *record = new (base + i * sizeof(Allocation)) Allocation{};
+            record->next_free = free_list;
+            free_list = record;
+        }
+        return true;
     }
-}
-void MemoryManager::dlloc(MemSpace ms) {
-    map[ms.mod]->dlloc(ms.localid);
-}
-void *MemoryManager::alloc(MemSpace ms, size_t size, ImageMemoryManager::MemAttr attr) {
-    return map[ms.mod]->alloc(ms.localid, size, attr);
-}
-void MemoryManager::dlloc(MemSpace ms, void *ptr, size_t size) {
-    map[ms.mod]->dlloc(ms.localid, ptr, size);
+    return false;
 }
 
-/**
- *     ^
- *    | |
- *    | |
- *  ( ) ( )
- */
+MemoryManager::MemoryManager() {
+    grow();
+}
+
+void *MemoryManager::alloc(mem::MemSpace space, size_t size, MemAttr attr)
+{
+    if (!size) return nullptr;
+
+    const PageNum pages{
+        static_cast<u64>(static_cast<u64>(size) + 4095u) / 4096u
+    };
+
+    for (auto pkg : physicalpage.aloc(pages, true)) {
+        void *image = attr.want
+            ? reinterpret_cast<void *>(attr.want)
+            : static_cast<void *>(pkg.base);
+
+        if (attr.align &&
+            (reinterpret_cast<u32>(image) % attr.align) != 0) {
+            physicalpage.dloc(pkg);
+            continue;
+        }
+
+        ImageMemoryMap mmap{
+            pkg.base,
+            image,
+            ByteNum{pkg.pages},
+        };
+
+        MapHandle handle = imagememorymanager.map(space, mmap, attr);
+        if (!handle.data) {
+            physicalpage.dloc(pkg);
+            continue;
+        }
+
+        if (!free_list && !grow()) {
+            imagememorymanager.unmap(space, handle);
+            physicalpage.dloc(pkg);
+            return nullptr;
+        }
+
+        auto *record = free_list;
+        free_list = record->next_free;
+
+        record->image = image;
+        record->preimage = pkg.base;
+        record->pages = pkg.pages;
+        record->space = space;
+        record->handle = handle;
+        record->used = true;
+        record->next_used = used_list;
+        used_list = record;
+        return image;
+    }
+
+    return nullptr;
+}
+
+void MemoryManager::dlloc(mem::MemSpace, void *ptr, size_t)
+{
+    if (!ptr) return;
+
+    auto **link = &used_list;
+    while (*link) {
+        auto *record = *link;
+        if (record->image != ptr) {
+            link = &record->next_used;
+            continue;
+        }
+
+        *link = record->next_used;
+
+        imagememorymanager.unmap(record->space, record->handle);
+        physicalpage.dloc({
+            record->preimage,
+            record->pages,
+        });
+
+        record->used = false;
+        record->next_free = free_list;
+        free_list = record;
+        return;
+    }
+}
