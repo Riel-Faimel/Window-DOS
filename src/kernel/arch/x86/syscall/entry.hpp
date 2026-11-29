@@ -37,13 +37,13 @@ struct DosAh {
     }                                                                       \
     extern "C" __attribute__((naked)) void name() {                         \
         asm volatile (                                                      \
-            "cli\n"                                                         \
+            "cli\n"                                                        \
+            "cld\n"                                                         \
             "pusha\n"                                                       \
             "push %%esp\n"                                                  \
             "call " #name "_c\n"                                            \
             "add $4, %%esp\n"                                               \
-            "popa\n"                                                        \
-            "sti\n"                                                         \
+            "popa\n"                                                         \
             "iret\n"                                                        \
             ::: "memory");                                                  \
     }                                                                       \
