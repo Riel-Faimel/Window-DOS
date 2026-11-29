@@ -1,12 +1,11 @@
 [bits 32]
 
 global _start
-extern LoaderMain
+extern RuntimeMain
+extern __CTOR_LIST__
 extern __bss_start
 extern __bss_end
 
-extern __CTOR_LIST__
-extern __CTOR_END__
 
 section .start
 _start:
@@ -19,30 +18,7 @@ _start:
     mov ss, ax
     mov esp, 0x9FC00
 
-    mov edi, __bss_start
-    mov ecx, __bss_end
-    sub ecx, edi
-
-    xor eax, eax
-    cld
-    rep stosb
-
-    ;jmp .ctor_done
-    
-    mov esi, __CTOR_LIST__
-    add esi, 4
-.ctor_loop:
-    mov eax, [esi]
-    test eax, eax
-    jz .ctor_done
-
-    call eax
-
-    add esi, 4
-    jmp .ctor_loop
-.ctor_done:
-
-    call LoaderMain
+    call RuntimeMain
 
     cli
 .hang:

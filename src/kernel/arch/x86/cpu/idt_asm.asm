@@ -65,7 +65,10 @@ UD_handler:
     iretd
 
 NM_handler:
-    pusha
+    push eax
+    mov eax, esp
+    add eax, 4
+    push eax
     call NM_handler_c
     mov al, 0x20
     out 0x20, al

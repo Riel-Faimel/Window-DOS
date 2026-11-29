@@ -1,16 +1,17 @@
 #ifndef __kernel_GEH_geh_hpp
 #define __kernel_GEH_geh_hpp
 
-#include <global/type.hpp>
+#include <cxx/exception.hpp>
 
-enum class GlobalExceptionType : u32 {
-BadMemoryAlloc,
-InvalidTCB,
+namespace {
 
-UnwindBreak,
+class GlobalExceptionHandler {
+public:
+    GlobalExceptionHandler() = default;
+    void terminate(GlobalExceptionType, __cxa_exception *, void *);
 };
+GlobalExceptionHandler geh;
 
-extern "C" void terminate(GlobalExceptionType);
-
+};
 
 #endif

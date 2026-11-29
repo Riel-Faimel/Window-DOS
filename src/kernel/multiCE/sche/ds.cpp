@@ -3,7 +3,7 @@
 DefaultScheduler::DefaultScheduler(ArchContext &ctx_, TCB *initial)
     : context_local{initial}, ctx{ctx_} {}
 
-void DefaultScheduler::enqueue(TCB *tcb, u16 time) {
+HotFunc void DefaultScheduler::enqueue(TCB *tcb, u16 time) {
     tcb->time_size = time;
     tcb->remain_size = time;
 
@@ -73,8 +73,7 @@ HotFunc void DefaultScheduler::wait(TCB *tid) {
     tid->tcb_set_ip(tid->wait_handler);
 }
 
-__attribute__((optimize("O3")))
-void DefaultScheduler::exit() {
+HotFunc void DefaultScheduler::exit() {
     ctx.destroy(context_local);
     context_local = nullptr;
 }

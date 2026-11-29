@@ -134,6 +134,7 @@ _Sring0_back:
     iret
 
 _Sring3_back:
+    pop fs
     pop ds
     pop es
     pop gs

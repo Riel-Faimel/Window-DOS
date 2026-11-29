@@ -3,6 +3,7 @@
 
 #include <global/type.hpp>
 #include <global/memory.hpp>
+#include <interface/mem/img_mem.hpp>
 
 class MemoryManager {
     struct Allocation {

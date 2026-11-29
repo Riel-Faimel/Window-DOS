@@ -1,7 +1,7 @@
 #ifndef __kernel_drv_disk_AHCI_inner_hpp
 #define __kernel_drv_disk_AHCI_inner_hpp
 
-#include <port.h>
+#include <port>
 #include "../ATA/ATActl.hpp"
 #include "ahci_def.hpp"
 #include <interface/knlobj/knlobj.hpp>

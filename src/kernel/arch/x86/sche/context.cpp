@@ -90,7 +90,7 @@ HotFunc [[noreturn]] void X86Context::switch_to(TCB &next) {
             "mov %1, %%esp\n"
             "jmp _Sring3_back\n"
             :
-            : "r"(&next), "r"(&frame->xds)
+            : "r"(&next), "r"(&frame->xfs)
             : "memory"
         );
     }

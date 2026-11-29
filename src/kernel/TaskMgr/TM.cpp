@@ -1,5 +1,5 @@
 #include "_TM.hpp"
-#include <lib32.hpp>
+#include <lib32>
 
 TaskManager *taskmgr;
 

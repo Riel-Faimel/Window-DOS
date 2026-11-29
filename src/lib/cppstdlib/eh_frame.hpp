@@ -59,15 +59,26 @@ struct EhContext {
     }
 };
 
+class ExceptionPool {
+    constexpr static size_t size_ = 64u * 1024u;
+    u8 *base_ = nullptr;
+    size_t used_ = 0;
+
+public:
+    ExceptionPool() noexcept;
+    void *alloc(size_t object_size, size_t header_size) noexcept;
+    void free(void *) noexcept;
+};
+
 extern "C" void eh_capture(void *);
 bool eh_unwind_step(EhContext &);
 void eh_install(EhContext *);
 bool eh_lookup(u32 pc, u32 &lsda, u32 &func);
 
-// LSDA 的 catch 类型匹配。offset 是 catch 参数相对抛出对象的字节偏移，
-// catch(...) 时 type 为空、offset 为 0。
-extern "C" bool eh_lsda_match(const u8 *lsda, u32 func_start, u32 pc, void *type,
-                              u32 &landing, u32 &selector, s32 &offset);
+extern "C" bool eh_lsda_match(
+    const u8 *lsda, u32 func_start, u32 pc, void *type,
+    u32 &landing, u32 &selector, s32 &offset
+);
 
 extern void *eh_thrown_type;
 extern "C" u32 eh_landing, eh_exc, eh_sel;

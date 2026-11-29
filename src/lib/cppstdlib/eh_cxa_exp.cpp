@@ -1,37 +1,54 @@
 #pragma GCC optimize("Os")
 
 #include "eh_frame.hpp"
-#include <GEH/geh.hpp>
+#include <cxx/exception.hpp>
 #include <exception>
 #include <global/new.hpp>
-
-// Itanium C++ ABI 的最小实现：异常对象、__cxa_throw、以及驱动展开器的循环。
+#include <mm/krnlheap.hpp>
 
 void *eh_thrown_type = nullptr;
 
+namespace {
+ExceptionPool *eh_exception_pool = nullptr;
+} // namespace 
+
+ExceptionPool::ExceptionPool() noexcept:
+base_{static_cast<u8 *>(heap->alloc(size_))}, used_{0} { eh_exception_pool = this; }
+
+void *ExceptionPool::alloc(size_t object_size, size_t header_size) noexcept {
+    if (!base_) return nullptr;
+
+    constexpr size_t align = 16u;
+    u8 *start = base_ + used_;
+    u8 *object = reinterpret_cast<u8 *>(
+        (reinterpret_cast<size_t>(start + header_size) + align - 1)
+        & ~(align - 1)
+    );
+    const size_t need = static_cast<size_t>(object - start) + object_size;
+
+    if (need > size_ - used_) return nullptr;
+
+    used_ += need;
+    return object;
+}
+
+void ExceptionPool::free(void *) noexcept {
+    // Bump pool: individual slots are intentionally not reclaimed.
+}
+
 extern "C" {
 
-struct __cxa_exception {
-    using terminate_handler = void (*)(GlobalExceptionType);
-
-    void (*exceptionDestructor) (void *);
-    terminate_handler	terminateHandler;
-    __cxa_exception *	nextException;
-
-    int	handlerCount;
-    int	handlerSwitchValue;
-    const char *actionRecord;
-    const char *languageSpecificData;
-    void *catchTemp;
-    void *adjustedPtr;
-};
-
 __attribute__((used))
-void *__cxa_allocate_exception(size_t) noexcept {
-    return (void *)0x7c00;
+void *__cxa_allocate_exception(size_t size) noexcept {
+    return eh_exception_pool
+        ? eh_exception_pool->alloc(size, sizeof(__cxa_exception))
+        : nullptr;
 }
+
 __attribute__((used))
-void __cxa_free_exception(void *) noexcept {}
+void __cxa_free_exception(void *ptr) noexcept {
+    if (eh_exception_pool) eh_exception_pool->free(ptr);
+}
 
 __attribute__((used, noreturn))
 void eh_frame_tranveser(__cxa_exception *header, void *obj) {
@@ -48,7 +65,10 @@ void eh_frame_tranveser(__cxa_exception *header, void *obj) {
             u32 landing = 0;
             u32 selector = 0;
             s32 offset = 0;
-            if (eh_lsda_match((const u8 *)lsda, func, pc, eh_thrown_type,
+            void *type = header
+                ? const_cast<void *>(header->exceptionType)
+                : eh_thrown_type;
+            if (eh_lsda_match((const u8 *)lsda, func, pc, type,
                               landing, selector, offset)) {
                 eh_landing = landing;
                 eh_exc = (u32)obj + offset;
@@ -62,14 +82,18 @@ void eh_frame_tranveser(__cxa_exception *header, void *obj) {
 
     // 展开失败（走到没有 FDE 的栈顶）：交给异常自己的 terminate_handler
     if (header && header->terminateHandler)
-        header->terminateHandler(GlobalExceptionType::UnwindBreak);
+        header->terminateHandler(
+            GlobalExceptionType::UnwindBreak, header, obj
+        );
     while(1);
 }
 
 __attribute__((used, noreturn))
-void __cxa_throw(void * thrown_exception, void * tinfo, void (* /*dest*/) (void *)) {
+void __cxa_throw(void * thrown_exception, void * tinfo, void (*dest) (void *)) {
     __cxa_exception *header = ((__cxa_exception *) thrown_exception - 1);
     eh_thrown_type = tinfo;
+    header->exceptionType = tinfo;
+    header->exceptionDestructor = dest;
     header->terminateHandler = terminate;
     eh_frame_tranveser(header, thrown_exception);
 }

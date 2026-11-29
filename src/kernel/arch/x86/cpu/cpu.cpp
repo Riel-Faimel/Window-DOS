@@ -62,7 +62,7 @@ TCB *x86::run(void (*func)(size_t, void *), size_t argc, void *argv, mem::LocalM
         ring == 0 ? 0x08 : 0x1B,
         ring == 0 ? 0x10 : 0x23,
         ring == 0 ? 0x10 : 0x23,
-        ring == 0 ? 0x30 : 0x33
+        ring == 0 ? 0x30 : 0x23
     );
     scheduler.enqueue(tcb, (u16)(time - 1));
 

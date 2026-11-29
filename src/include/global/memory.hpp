@@ -18,21 +18,6 @@ enum class ProtectMod : u8 {
     defaul_, // fallback backend when the selected backend cannot map
 };
 
-class LocalMemSpace;
-
-class MemSpace {
-    void *data;
-    LocalMemSpace *local_;
-    MemSpace(void *data_): data{data_}, local_{nullptr} {}
-    MemSpace(void *data_, LocalMemSpace *local_):
-        data{data_}, local_{local_} {}
-    friend class ::ImageMemoryManager;
-public:
-    MemSpace(): data{nullptr}, local_{nullptr} {}
-
-    LocalMemSpace *local() const { return local_; }
-};
-
 class MapHandle {
     void *data;
     MapHandle(void *data_): data{data_} {}

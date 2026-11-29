@@ -2,29 +2,10 @@
 #define __include_interface_mem_allocable_hpp
 
 #include <global/memory.hpp>
+#include "img_mem.hpp"
 
 namespace mem {
     
-struct ImageMemoryMap {
-    Address preimage;
-    void *image;
-    ByteNum len;
-
-    bool operator== (const ImageMemoryMap &oth) const {
-        return image == oth.image && preimage == oth.preimage && len == oth.len;
-    }
-};
-    
-class LocalImageMemoryMap {
-public:
-    virtual ~LocalImageMemoryMap() = default;
-};
-
-class LocalMemSpace {
-public:
-    virtual ~LocalMemSpace() = default;
-};
-
 class ImageMemoryUnit {
 public:
     virtual void onmod(ImageMemoryUnit *prev) = 0;

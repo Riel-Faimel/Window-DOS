@@ -7,7 +7,7 @@
 
 #pragma GCC optimize("Os")
 
-#include <lib32.hpp>
+#include <lib32>
 
 namespace arch {
     
@@ -70,7 +70,7 @@ unsigned GDT::regist(
         entries[i].Segment_Descript.Base_address_high = (reinterpret_cast<u32>(Segment_base) >> 24) & 0xFF;
         return i*sizeof(GDTEntry);
     }
-    return 0;
+    throw "[GDT] table full";
 }
 
 unsigned GDT::create_gate(

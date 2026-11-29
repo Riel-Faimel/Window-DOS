@@ -8,9 +8,8 @@ ostream kout{&vgatextout};
 
 __attribute__((optimize("O0"), noreturn))
 void LoaderMain(){
-    KernelHeap global_heap;
     TaskManager taskmgr;
-    
+
     // init first CPU
     CurruentArchitecture cpu0{};
     cpu0.preempt();
@@ -36,8 +35,10 @@ void LoaderMain(){
             SysVM svm;
         } renew_DOS;
         kout << "[BOOT] start INIT.COM\n";
+        //asm volatile ("int $13");
         ASMLabelMark(LoaderMain_StartB_INIT_EXE)
         auto err = taskmgr.exec("B:\\INIT.COM", 0, nullptr);
+        ASMLabelMark(INIT_Load_Done)
         switch (err) {
         case FexecExceptionCode::NoException: {
             _Sexit(); // init thread sleep

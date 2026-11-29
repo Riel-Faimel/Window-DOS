@@ -1,0 +1,11 @@
+#ifndef __include_lib_typeinfo
+#define __include_lib_typeinfo
+
+namespace std {
+
+class type_info;
+
+} // namespace std 
+
+
+#endif

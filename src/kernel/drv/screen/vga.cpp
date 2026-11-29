@@ -4,7 +4,7 @@
 #define NewlineWithCarriage true
 #define BackWithSpace true
 
-#include <lib32.hpp>
+#include <lib32>
 
 #define LINE_SIZE 80
 #define LINE_NUM 25
@@ -34,6 +34,7 @@ void VGA_text_mode::_prt(char ch){
     }
 }
 
+__attribute__((optimize("O3")))
 void VGA_text_mode::full(unsigned char data, unsigned char attr){
     unsigned char style;
     if(attr)style = attr;

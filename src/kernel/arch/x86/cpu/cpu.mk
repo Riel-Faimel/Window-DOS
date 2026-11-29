@@ -1,5 +1,5 @@
 $(x86BR)cpu/idt.o: $(x86SR)cpu/idt_exp.cpp
-$(x86BR)cpu/gdt.o: $(x86SR)cpu/gdt.cpp
+$(x86BR)cpu/gdt.o: $(x86SR)cpu/gdt_exp.cpp
 $(x86BR)cpu/tss.o: $(x86SR)cpu/tss.cpp
 $(x86BR)cpu/cpu.o: $(x86SR)cpu/cpu.cpp
 $(x86BR)cpu/ldt.o: $(x86SR)cpu/ldt.cpp

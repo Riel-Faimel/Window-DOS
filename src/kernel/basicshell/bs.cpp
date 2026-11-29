@@ -607,14 +607,14 @@ void BasicShell::dump_status(const StatusResult &res) {
 
     if (all || selector == StatusModule::Mm) {
         kout << "[mm] total=" << (u32)res.total_mem
-             << "\n alloced=" << (u32)res.alloced_mem
-             << "\n used=" << (u32)res.used_mem
-             << "\n free=" << (u32)res.free_mem << '\n';
+             << "\n     alloced=" << (u32)res.alloced_mem
+             << "\n     used=" << (u32)res.used_mem
+             << "\n     free=" << (u32)res.free_mem << '\n';
     }
 
     if (all || selector == StatusModule::Page) {
         kout << "[page] total=" << (u32)res.page_total
-             << "\n free=" << (u32)res.page_free << '\n';
+             << "\n       free=" << (u32)res.page_free << '\n';
     }
 
     if (all || selector == StatusModule::Obj)

@@ -1,6 +1,6 @@
 #pragma GCC optimize("Os")
 #include "ahci.hpp"
-#include <lib32.hpp>
+#include <lib32>
 
 using namespace ATAdev;
 

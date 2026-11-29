@@ -153,12 +153,11 @@ void __vmi_class_type_info::__collect(const __class_type_info *target,
 
 } // namespace __cxxabiv1
 
-extern "C" void *__dynamic_cast(const void *sub,
-                                const __cxxabiv1::__class_type_info *src,
-                                const __cxxabiv1::__class_type_info *dst,
-                                __cxxabiv1::rtti_ptrdiff src2dst) {
-    (void)src2dst;
-
+extern "C" void *__dynamic_cast(
+    const void *sub, const __cxxabiv1::__class_type_info *src,
+    const __cxxabiv1::__class_type_info *dst,
+    __cxxabiv1::rtti_ptrdiff //src2dst
+) {
     if (!sub || !src) return nullptr;
 
     /* The complete object's typeinfo lives in the vtable's -1 slot.  It is
@@ -212,8 +211,9 @@ static bool is_known_typeinfo(const void *ti) {
 /* LSDA catch matching: is `catch_type` a unique base of the thrown type?
  * Returns the byte offset of the catch subobject inside the thrown object.
  * A null catch type is catch(...). */
-extern "C" bool __eh_type_match(const void *thrown_ti, const void *catch_ti,
-                                int *offset) {
+extern "C" bool __eh_type_match(
+    const void *thrown_ti, const void *catch_ti, int *offset
+) {
     if (!catch_ti) { *offset = 0; return true; }
     if (!thrown_ti) return false;
     if (!is_known_typeinfo(thrown_ti)) return false;

@@ -1,11 +1,9 @@
 #ifndef __lib_exception
 #define __lib_exception
 
-// 最小 <exception>：只提供 dynamic_cast / typeid 失败时抛出的类型。
+#include <typeinfo>
 
 namespace std {
-
-class type_info;
 
 class bad_cast {
 public:
