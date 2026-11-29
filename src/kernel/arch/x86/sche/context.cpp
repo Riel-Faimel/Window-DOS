@@ -42,7 +42,7 @@ TCB *X86Context::create_thread(
 
     // x86 stacks grow down: xsp must start at the top of the allocation,
     // not at its base (the first push writes at xsp - 4).
-    auto *stack = new char[thread_stack_size];
+    auto *stack = memorymanager.alloc({}, thread_stack_size, {.ring = 3,});
     frame.xsp = ((size_t)stack + thread_stack_size) & ~(size_t)3;
 
     frame.xss = data_seg & 0xFFFF;

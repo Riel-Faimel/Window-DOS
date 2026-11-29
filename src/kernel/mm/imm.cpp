@@ -28,7 +28,7 @@ MemSpace ImageMemoryManager::alloc(MemSpace parent, ProtectMod mod) {
     if (!unit) return {};
     auto &fa_node = static_cast<MemSpaceNode *>(parent.data)->sr;
 
-    void *local = unit->alloc();
+    mem::LocalImageMemoryMap *local = unit->alloc();
     if (!local) return {};
 
     auto *node = static_cast<MemSpaceNode *>(pool.alloc());
@@ -46,8 +46,19 @@ MemSpace ImageMemoryManager::alloc(MemSpace parent, ProtectMod mod) {
         .mod = mod,
     };
     fa_node.son_l = &node->sr;
-    return MemSpace{node};
+    return MemSpace{node, local};
 }
+
+LocalMemSpace *ImageMemoryManager::resolve(MemSpace ms) {
+    if (!ms.data) ms = MemSpace{&root};
+
+    auto &space = static_cast<MemSpaceNode *>(ms.data)->sr;
+    ImageMemoryUnit *unit = imu_l[space.mod];
+    if (!unit) return nullptr;
+
+    return unit->resolve(MemSpace{ms.data, space.local});
+}
+
 void ImageMemoryManager::dlloc(MemSpace ms) {
     if (!ms.data || ms.data == &root) return;
 
@@ -186,7 +197,7 @@ void ImageMemoryManager::move(MemSpace ms, ProtectMod from, ProtectMod to)
     if (!old_unit || !new_unit || old_unit == new_unit) return;
 
     // 1. 为新空间准备 local
-    void *new_local = new_unit->alloc();
+    mem::LocalImageMemoryMap *new_local = new_unit->alloc();
     if (!new_local) return;
 
     // 2. 把所有映射复制到新 local；任意失败则回滚

@@ -7,19 +7,15 @@
 
 namespace {
 
+using namespace arch;
+
 constexpr size_t page_size = 4096;
-constexpr u32 page_present = 0x001;
-constexpr u32 page_rw      = 0x002;
-constexpr u32 page_user    = 0x004;
-constexpr u32 page_flags   = page_present | page_rw | page_user;
 
-// PDE：P | RW | US | PS
-constexpr u32 pde_kernel_page = page_flags | 0x080;
-constexpr u32 page_ps = 0x080;
-
-inline u32 *alloc_page_table() {
+inline PageTableEntry *alloc_page_table() {
     for (auto pkg : physicalpage.aloc(mem::PageNum{1}, true)) {
-        auto *pt = static_cast<u32 *>(static_cast<void *>(pkg.base));
+        auto *pt = static_cast<PageTableEntry *>(
+            static_cast<void *>(pkg.base)
+        );
         if (!pt) break;
         __builtin_memset(pt, 0, page_size);
         return pt;
@@ -27,21 +23,33 @@ inline u32 *alloc_page_table() {
     return nullptr;
 }
 
-inline bool split_pse(u32 *pd, u32 index, u32 flags) {
-    u32 old = pd[index];
-    if (!(old & page_ps)) return true;
+// Split a 4MB PDE into a page table before a 4KB mapping is written.
+inline bool split_pse(PageDirectoryEntry *pd, u32 index) {
+    PageDirectoryEntry &entry = pd[index];
+    if (!entry.ps) return true;
 
     auto *pt = alloc_page_table();
     if (!pt) return false;
 
-    const u32 base = old & 0xFFC00000u;
-    const u32 inherited = (old & 0xFFFu) & ~page_ps;
+    const u32 base = entry.frame();
     for (u32 i = 0; i < 1024; ++i) {
-        pt[i] = (base + i * page_size) | inherited;
+        PageTableEntry &pte = pt[i];
+        pte.present  = entry.present;
+        pte.rw       = entry.rw;
+        pte.user     = entry.user;
+        pte.pwt      = entry.pwt;
+        pte.pcd      = entry.pcd;
+        pte.accessed = entry.accessed;
+        pte.dirty    = 1;
+        pte.pat      = 0;
+        pte.global   = entry.global;
+        pte.avail    = 0;
+        pte.set_frame(base + i * page_size);
     }
 
-    pd[index] = reinterpret_cast<u32>(pt) | flags;
+    entry.ps = 0;
+    entry.set_frame(reinterpret_cast<u32>(pt));
     return true;
 }
 
-}
+} // namespace

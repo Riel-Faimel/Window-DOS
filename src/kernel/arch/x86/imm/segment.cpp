@@ -3,6 +3,8 @@
 
 namespace arch {
 
+using namespace mem;
+
 namespace {
 
 GDT *current_gdt() {
@@ -12,7 +14,7 @@ GDT *current_gdt() {
 
 }
 
-void *segment::alloc()
+LocalImageMemoryMap *segment::alloc()
 // MemSpace.local 是段选择子
 {
     GDT *gdt = current_gdt();
@@ -22,24 +24,27 @@ void *segment::alloc()
         nullptr, 0xFFFFF, descrptor::DType::Read_write, 0
     );
     if (!selector) return nullptr;
-    return reinterpret_cast<void *>(selector);
+    return new Local{static_cast<u16>(selector)};
 }
 
-void segment::dlloc(void *local)
+void segment::dlloc(LocalImageMemoryMap *space)
 {
+    auto *local = static_cast<Local *>(space);
     if (!local) return;
 
     GDT *gdt = current_gdt();
     if (!gdt) return;
 
-    gdt->clear_segment(reinterpret_cast<u32>(local));
+    gdt->clear_segment(local->selector());
+    delete local;
 }
 
-bool segment::map(void *local, ImageMemoryMap mmap, MemAttr attr)
+bool segment::map(LocalImageMemoryMap *space, ImageMemoryMap mmap, MemAttr attr)
 // image / preimage 是相对 local 选择子的段内偏移
 {
-    const u32 selector = reinterpret_cast<u32>(local);
-    if (!selector) return false;
+    auto *local = static_cast<Local *>(space);
+    if (!local || !local->selector()) return false;
+    const u32 selector = local->selector();
 
     GDT *gdt = current_gdt();
     if (!gdt) return false;
@@ -73,15 +78,21 @@ bool segment::map(void *local, ImageMemoryMap mmap, MemAttr attr)
     );
 }
 
-void segment::unmap(void *local, ImageMemoryMap mmap)
+void segment::unmap(LocalImageMemoryMap *space, ImageMemoryMap mmap)
 {
     (void)mmap;
 
+    auto *local = static_cast<Local *>(space);
     if (!local) return;
     GDT *gdt = current_gdt();
     if (!gdt) return;
 
-    gdt->clear_segment(reinterpret_cast<u32>(local));
+    gdt->clear_segment(local->selector());
+}
+
+LocalMemSpace *segment::resolve(MemSpace ms) {
+    auto *local = static_cast<Local *>(ms.local());
+    return static_cast<LocalMemSpace *>(local);
 }
 
 } // namespace arch

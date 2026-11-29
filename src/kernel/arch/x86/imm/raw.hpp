@@ -8,16 +8,20 @@ using namespace mem;
 
 class raw : public ImageMemoryUnit {
 public:
+    struct Local : LocalImageMemoryMap, LocalMemSpace {};
+
     void onmod(ImageMemoryUnit *prev) {
         if (prev) prev->offmod();
     }
     void offmod() {}
 
-    void *alloc() override;
-    void dlloc(void *) override;
+    mem::LocalImageMemoryMap *alloc() override;
+    void dlloc(mem::LocalImageMemoryMap *) override;
 
-    bool map(void *, mem::ImageMemoryMap, MemAttr) override;
-    void unmap(void *, mem::ImageMemoryMap) override;
+    bool map(mem::LocalImageMemoryMap *, mem::ImageMemoryMap, MemAttr) override;
+    void unmap(mem::LocalImageMemoryMap *, mem::ImageMemoryMap) override;
+
+    mem::LocalMemSpace *resolve(mem::MemSpace) override;
 };
     
 } // namespace arh 

@@ -8,24 +8,20 @@
 #include <arch/arch.hpp>
 
 class ImageMemoryManager {
-    using ProtectMod = mem::ProtectMod;
-    using ImageMemoryUnit = mem::ImageMemoryUnit;
-    using ImageMemoryMap = mem::ImageMemoryMap;
-    using MemSpace = mem::MemSpace;
 
-    rtl::fix_map<ProtectMod, ImageMemoryUnit *> &imu_l;
+    rtl::fix_map<mem::ProtectMod, mem::ImageMemoryUnit *> &imu_l;
     union alignas(32u) MemSpaceNode {
         struct MapRecord {
-            ImageMemoryMap data;
+            mem::ImageMemoryMap data;
             MapRecord *next;
         } mr;
         struct SpaceRecord {
             MapRecord *map_l;
-            void *local;
+            mem::LocalImageMemoryMap *local;
             SpaceRecord *fa_n;
             SpaceRecord *next;
             SpaceRecord *son_l;
-            ProtectMod mod;
+            mem::ProtectMod mod;
         } sr;
 
         void *operator new(size_t);
@@ -34,20 +30,21 @@ class ImageMemoryManager {
     static_assert(sizeof(MemSpaceNode) == 32u);
 
     bool map_prepare(
-        MemSpaceNode &, const ImageMemoryMap &, MemSpaceNode::MapRecord **
+        MemSpaceNode &, const mem::ImageMemoryMap &, MemSpaceNode::MapRecord **
     );
-    bool map_one(MemSpaceNode &, const ImageMemoryMap &, mem::MemAttr);
-    void unmap_tree(MemSpaceNode &, const ImageMemoryMap &);
+    bool map_one(MemSpaceNode &, const mem::ImageMemoryMap &, mem::MemAttr);
+    void unmap_tree(MemSpaceNode &, const mem::ImageMemoryMap &);
 
 public:
 
     ImageMemoryManager();
-    void append_cpu(arch::CPU &, ProtectMod = ProtectMod::non_protect_non_map);
-    MemSpace alloc(MemSpace parent = {}, ProtectMod = ProtectMod::non_protect_non_map);
-    void dlloc(MemSpace);
-    mem::MapHandle map(MemSpace, ImageMemoryMap, mem::MemAttr);
-    void unmap(MemSpace, mem::MapHandle);
-    void move(MemSpace ms, ProtectMod from, ProtectMod to);
+    void append_cpu(arch::CPU &, mem::ProtectMod = mem::ProtectMod::non_protect_non_map);
+    mem::MemSpace alloc(mem::MemSpace parent = {}, mem::ProtectMod = mem::ProtectMod::non_protect_non_map);
+    mem::LocalMemSpace *resolve(mem::MemSpace);
+    void dlloc(mem::MemSpace);
+    mem::MapHandle map(mem::MemSpace, mem::ImageMemoryMap, mem::MemAttr);
+    void unmap(mem::MemSpace, mem::MapHandle);
+    void move(mem::MemSpace ms, mem::ProtectMod from, mem::ProtectMod to);
 };
 
 extern ImageMemoryManager imagememorymanager;

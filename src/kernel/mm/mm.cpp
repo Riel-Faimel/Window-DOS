@@ -1,9 +1,7 @@
-#include "_mm.hpp"
-#include "imm.hpp"
-#include <global/new.hpp>
-using namespace mem;
-
 #pragma GCC optimize("Os")
+#include "_mm.hpp"
+
+using namespace mem;
 
 PhysicalPage physicalpage;
 ImageMemoryManager imagememorymanager;
@@ -19,7 +17,7 @@ bool MemoryManager::grow() {
         if (!base) break;
 
         for (size_t i = 0; i < per_page; ++i) {
-            auto *record = new (base + i * sizeof(Allocation)) Allocation{};
+            Allocation *record = new (base + i * sizeof(Allocation)) Allocation{};
             record->next_free = free_list;
             free_list = record;
         }
@@ -32,8 +30,7 @@ MemoryManager::MemoryManager() {
     grow();
 }
 
-void *MemoryManager::alloc(mem::MemSpace space, size_t size, MemAttr attr)
-{
+HotFunc void *MemoryManager::alloc(mem::MemSpace space, size_t size, MemAttr attr) {
     if (!size) return nullptr;
 
     const PageNum pages{
@@ -86,8 +83,7 @@ void *MemoryManager::alloc(mem::MemSpace space, size_t size, MemAttr attr)
     return nullptr;
 }
 
-void MemoryManager::dlloc(mem::MemSpace, void *ptr, size_t)
-{
+HotFunc void MemoryManager::dlloc(mem::MemSpace, void *ptr, size_t) {
     if (!ptr) return;
 
     auto **link = &used_list;

@@ -14,6 +14,16 @@ struct ImageMemoryMap {
         return image == oth.image && preimage == oth.preimage && len == oth.len;
     }
 };
+    
+class LocalImageMemoryMap {
+public:
+    virtual ~LocalImageMemoryMap() = default;
+};
+
+class LocalMemSpace {
+public:
+    virtual ~LocalMemSpace() = default;
+};
 
 class ImageMemoryUnit {
 public:
@@ -21,12 +31,13 @@ public:
     virtual void offmod() = 0;
 
     // MemSpace create/delete
-    virtual void *alloc() = 0;
-    virtual void dlloc(void *) = 0;
+    virtual LocalImageMemoryMap *alloc() = 0;
+    virtual void dlloc(LocalImageMemoryMap *) = 0;
 
-    virtual bool map(void *, ImageMemoryMap, MemAttr) = 0;
-    virtual void unmap(void *, ImageMemoryMap) = 0;
+    virtual bool map(LocalImageMemoryMap *, ImageMemoryMap, MemAttr) = 0;
+    virtual void unmap(LocalImageMemoryMap *, ImageMemoryMap) = 0;
 
+    virtual LocalMemSpace *resolve(MemSpace) = 0;
     virtual ~ImageMemoryUnit() = default;
 };
     

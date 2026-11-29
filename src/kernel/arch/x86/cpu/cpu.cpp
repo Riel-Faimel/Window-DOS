@@ -1,5 +1,7 @@
 #pragma GCC optimize("Os")
 #include "_cpu.hpp"
+#include "../imm/paging.hpp"
+#include "../imm/segment.hpp"
 
 namespace arch {
 
@@ -43,13 +45,17 @@ void x86::mem_protect() {
 void x86::preempt() { context.start_preemption(); }
 void x86::collabora() { context.close_preemption(); }
 
-TCB *x86::run(void (*func)(size_t, void *), size_t argc, void *argv, mem::MemSpace ms, size_t time, u8 ring) {
-    size_t cr3 = 0;
+TCB *x86::run(void (*func)(size_t, void *), size_t argc, void *argv, mem::LocalMemSpace *ms, size_t time, u8 ring) {
+    u32 cr3 = 0;
     u16 ldtr = 0;
 
-    // 句柄 → 硬件状态只在这里发生一次。
-    // 不变式：run 只在 mem_protect 之后被调用，此时分配器一定是 inpage。
-    //static_cast<inpage *>(global_heap->allocator())->to_hardware(ms, cr3, ldtr);
+    if (auto *p = dynamic_cast<paging::Local *>(ms)) {
+        cr3 = reinterpret_cast<u32>(p->pd());
+    } else if (auto *s = dynamic_cast<segment::Local *>(ms)) {
+        ldtr = s->selector();
+    }
+    // raw/root 没有硬件状态，沿用当前内核页表。
+    if (!cr3) asm volatile ("mov %%cr3, %0" : "=r"(cr3));
 
     TCB *tcb = context.create_thread(
         (void *)func, argc, argv, cr3, ldtr,
