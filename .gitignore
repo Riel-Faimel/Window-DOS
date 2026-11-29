@@ -1,0 +1,8 @@
+*.vhd
+*.img
+*.map
+.*
+
+gcm.cache
+build
+ds

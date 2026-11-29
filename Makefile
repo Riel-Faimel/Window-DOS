@@ -47,6 +47,7 @@ all: lib result run
 
 DISK1 = -drive format=raw,index=0,file=boot.img,media=disk
 DISK2 = \
+#\
 	-device ich9-ahci,id=sata\
 	-drive format=raw,id=disk1,file=disk.vhd,if=none\
 	-device ide-hd,drive=disk1,bus=sata.1

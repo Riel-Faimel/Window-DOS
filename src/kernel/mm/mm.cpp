@@ -1,4 +1,4 @@
-#pragma GCC optimize("Os")
+#pragma GCC optimize("O3")
 #include "_mm.hpp"
 
 using namespace mem;

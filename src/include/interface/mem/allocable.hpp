@@ -31,11 +31,12 @@ public:
     virtual void offmod() = 0;
 
     // MemSpace create/delete
-    virtual LocalImageMemoryMap *alloc() = 0;
-    virtual void dlloc(LocalImageMemoryMap *) = 0;
+    virtual LocalMemSpace *alloc() = 0;
+    virtual void dlloc(LocalMemSpace *) = 0;
 
-    virtual bool map(LocalImageMemoryMap *, ImageMemoryMap, MemAttr) = 0;
-    virtual void unmap(LocalImageMemoryMap *, ImageMemoryMap) = 0;
+    // 单次 ImageMemoryMap 的 local；由 unit 创建并随映射销毁。
+    virtual LocalImageMemoryMap *map(LocalMemSpace *, ImageMemoryMap, MemAttr) = 0;
+    virtual void unmap(LocalMemSpace *, LocalImageMemoryMap *) = 0;
 
     virtual LocalMemSpace *resolve(MemSpace) = 0;
     virtual ~ImageMemoryUnit() = default;

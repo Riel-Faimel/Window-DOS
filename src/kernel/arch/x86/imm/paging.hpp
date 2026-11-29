@@ -52,11 +52,22 @@ class paging : public ImageMemoryUnit {
     PageDirectoryEntry *kernel_pd = nullptr;
     void enable_paging(ImageMemoryUnit *prev);
 public:
-    class Local : public LocalImageMemoryMap, public LocalMemSpace {
+    // 整个 MemSpace 的 local：页目录。
+    class Space : public LocalMemSpace {
         PageDirectoryEntry *pd_;
     public:
-        explicit Local(PageDirectoryEntry *pd): pd_{pd} {}
+        explicit Space(PageDirectoryEntry *pd): pd_{pd} {}
         PageDirectoryEntry *pd() const { return pd_; }
+    };
+
+    // 单次 ImageMemoryMap 的 local：这次映射覆盖的虚拟区间。
+    class Local : public LocalImageMemoryMap {
+        u32 vaddr_;
+        u32 len_;
+    public:
+        Local(u32 vaddr, u32 len): vaddr_{vaddr}, len_{len} {}
+        u32 vaddr() const { return vaddr_; }
+        u32 len() const { return len_; }
     };
 
     paging();
@@ -65,11 +76,13 @@ public:
     void onmod(ImageMemoryUnit *prev) override;
     void offmod() override;
 
-    mem::LocalImageMemoryMap *alloc() override;
-    void dlloc(mem::LocalImageMemoryMap *) override;
+    mem::LocalMemSpace *alloc() override;
+    void dlloc(mem::LocalMemSpace *) override;
 
-    bool map(mem::LocalImageMemoryMap *, mem::ImageMemoryMap, MemAttr) override;
-    void unmap(mem::LocalImageMemoryMap *, mem::ImageMemoryMap) override;
+    mem::LocalImageMemoryMap *map(
+        mem::LocalMemSpace *, mem::ImageMemoryMap, MemAttr
+    ) override;
+    void unmap(mem::LocalMemSpace *, mem::LocalImageMemoryMap *) override;
 
     mem::LocalMemSpace *resolve(mem::MemSpace) override;
 };

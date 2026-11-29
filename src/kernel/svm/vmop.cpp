@@ -352,7 +352,6 @@ bool op_fs(OpCtx &ctx, const Insn &in) {
 
 // Stack: module id(Int). Result: StatusResult* on the VM stack.
 bool op_status(OpCtx &ctx, const Insn &in) {
-    (void)in;
     if (!ctx.sp || ctx.stack[ctx.sp - 1].type != Value::TypeID::Int)
         return false;
 

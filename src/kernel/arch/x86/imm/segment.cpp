@@ -14,7 +14,7 @@ GDT *current_gdt() {
 
 }
 
-LocalImageMemoryMap *segment::alloc()
+LocalMemSpace *segment::alloc()
 // MemSpace.local 是段选择子
 {
     GDT *gdt = current_gdt();
@@ -24,30 +24,30 @@ LocalImageMemoryMap *segment::alloc()
         nullptr, 0xFFFFF, descrptor::DType::Read_write, 0
     );
     if (!selector) return nullptr;
-    return new Local{static_cast<u16>(selector)};
+    return new Space{static_cast<u16>(selector)};
 }
 
-void segment::dlloc(LocalImageMemoryMap *space)
+void segment::dlloc(LocalMemSpace *space)
 {
-    auto *local = static_cast<Local *>(space);
+    auto *local = static_cast<Space *>(space);
     if (!local) return;
 
     GDT *gdt = current_gdt();
-    if (!gdt) return;
-
-    gdt->clear_segment(local->selector());
+    if (gdt) gdt->clear_segment(local->selector());
     delete local;
 }
 
-bool segment::map(LocalImageMemoryMap *space, ImageMemoryMap mmap, MemAttr attr)
+LocalImageMemoryMap *segment::map(
+    LocalMemSpace *space, ImageMemoryMap mmap, MemAttr attr
+)
 // image / preimage 是相对 local 选择子的段内偏移
 {
-    auto *local = static_cast<Local *>(space);
-    if (!local || !local->selector()) return false;
-    const u32 selector = local->selector();
+    auto *space_local = static_cast<Space *>(space);
+    if (!space_local || !space_local->selector()) return nullptr;
+    const u32 selector = space_local->selector();
 
     GDT *gdt = current_gdt();
-    if (!gdt) return false;
+    if (!gdt) return nullptr;
 
     const u32 image = reinterpret_cast<u32>(mmap.image);
     const u32 preimage = reinterpret_cast<u32>(
@@ -57,42 +57,42 @@ bool segment::map(LocalImageMemoryMap *space, ImageMemoryMap mmap, MemAttr attr)
         static_cast<u64>(mmap.len)
     );
 
-    if (!len) return true;
-    if (preimage < image) return false;
-    if (image + len < image || preimage + len < preimage) return false;
+    if (!len) return new Local{image, 0};
+    if (preimage < image) return nullptr;
+    if (image + len < image || preimage + len < preimage) return nullptr;
 
-    // 段内偏移 image 要翻译到 preimage。
     const u32 base = preimage - image;
 
     descrptor::DType type = descrptor::DType::Read;
     if (attr.exec) type = descrptor::DType::Execute_read;
     else if (attr.write) type = descrptor::DType::Read_write;
 
-    return gdt->set_segment(
+    if (!gdt->set_segment(
         selector,
         reinterpret_cast<void *>(base),
         len - 1,
         type,
         attr.ring,
         true
-    );
+    )) return nullptr;
+
+    return new Local{image, len};
 }
 
-void segment::unmap(LocalImageMemoryMap *space, ImageMemoryMap mmap)
-{
-    (void)mmap;
+void segment::unmap(
+    LocalMemSpace *space, LocalImageMemoryMap *map
+) {
+    auto *space_local = static_cast<Space *>(space);
+    auto *mapped = static_cast<Local *>(map);
+    if (!space_local || !mapped) return;
 
-    auto *local = static_cast<Local *>(space);
-    if (!local) return;
     GDT *gdt = current_gdt();
-    if (!gdt) return;
-
-    gdt->clear_segment(local->selector());
+    if (gdt) gdt->clear_segment(space_local->selector());
+    delete mapped;
 }
 
 LocalMemSpace *segment::resolve(MemSpace ms) {
-    auto *local = static_cast<Local *>(ms.local());
-    return static_cast<LocalMemSpace *>(local);
+    return static_cast<Space *>(ms.local());
 }
 
 } // namespace arch

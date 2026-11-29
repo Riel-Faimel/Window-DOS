@@ -1,3 +1,4 @@
+#pragma GCC optimize("O3")
 #include "_imm.hpp"
 
 void *ImageMemoryManager::MemSpaceNode::operator new(size_t) {
@@ -28,7 +29,7 @@ MemSpace ImageMemoryManager::alloc(MemSpace parent, ProtectMod mod) {
     if (!unit) return {};
     auto &fa_node = static_cast<MemSpaceNode *>(parent.data)->sr;
 
-    mem::LocalImageMemoryMap *local = unit->alloc();
+    mem::LocalMemSpace *local = unit->alloc();
     if (!local) return {};
 
     auto *node = static_cast<MemSpaceNode *>(pool.alloc());
@@ -73,8 +74,8 @@ void ImageMemoryManager::dlloc(MemSpace ms) {
         auto *record = space.map_l;
         space.map_l = record->next;
 
-        ImageMemoryUnit *unit = imu_l[space.mod];
-        if (unit) unit->unmap(space.local, record->data);
+        ImageMemoryUnit *unit = imu_l[record->mod];
+        if (unit) unit->unmap(space.local, record->local);
         pool.dlloc(record);
     }
 
@@ -99,7 +100,9 @@ bool ImageMemoryManager::map_prepare(
 
     new (&record->mr) MemSpaceNode::MapRecord{
         .data = mmap,
+        .local = nullptr,
         .next = node.sr.map_l,
+        .mod = node.sr.mod,
     };
     node.sr.map_l = &record->mr;
     if (!*root_record) *root_record = &record->mr;
@@ -116,13 +119,24 @@ bool ImageMemoryManager::map_one(
     MemSpaceNode &node, const ImageMemoryMap &mmap, mem::MemAttr attr
 ) {
     ImageMemoryUnit *unit = imu_l[node.sr.mod];
-    bool ok = unit && unit->map(node.sr.local, mmap, attr);
+    LocalImageMemoryMap *local = unit
+        ? unit->map(node.sr.local, mmap, attr)
+        : nullptr;
+    ProtectMod used = node.sr.mod;
 
-    if (!ok && node.sr.mod != ProtectMod::defaul_) {
+    if (!local && node.sr.mod != ProtectMod::defaul_) {
         ImageMemoryUnit *def = imu_l[ProtectMod::defaul_];
-        ok = def && def->map(node.sr.local, mmap, attr);
+        local = def ? def->map(node.sr.local, mmap, attr) : nullptr;
+        used = ProtectMod::defaul_;
     }
-    if (!ok) return false;
+    if (!local) return false;
+
+    for (auto *record = node.sr.map_l; record; record = record->next) {
+        if (!(record->data == mmap)) continue;
+        record->local = local;
+        record->mod = used;
+        break;
+    }
 
     for (auto *child = node.sr.son_l; child; child = child->next) {
         if (!map_one(
@@ -145,13 +159,8 @@ void ImageMemoryManager::unmap_tree(
 
         *link = record->next;
 
-        ImageMemoryUnit *unit = imu_l[node.sr.mod];
-        if (unit) unit->unmap(node.sr.local, mmap);
-
-        if (node.sr.mod != ProtectMod::defaul_) {
-            ImageMemoryUnit *def = imu_l[ProtectMod::defaul_];
-            if (def && def != unit) def->unmap(node.sr.local, mmap);
-        }
+        ImageMemoryUnit *unit = imu_l[record->mod];
+        if (unit) unit->unmap(node.sr.local, record->local);
 
         pool.dlloc(record);
     }
@@ -197,26 +206,33 @@ void ImageMemoryManager::move(MemSpace ms, ProtectMod from, ProtectMod to)
     if (!old_unit || !new_unit || old_unit == new_unit) return;
 
     // 1. 为新空间准备 local
-    mem::LocalImageMemoryMap *new_local = new_unit->alloc();
-    if (!new_local) return;
+    mem::LocalMemSpace *new_space = new_unit->alloc();
+    if (!new_space) return;
 
-    // 2. 把所有映射复制到新 local；任意失败则回滚
+    rtl::array<mem::LocalImageMemoryMap *> new_locals;
+
+    // 2. 把所有映射复制到新空间；任意失败则回滚
     for (auto *record = space.map_l; record; record = record->next) {
-        if (!new_unit->map(new_local, record->data, MemAttr{})) {
-            for (auto *undo = space.map_l; undo != record; undo = undo->next) {
-                new_unit->unmap(new_local, undo->data);
+        auto *new_local = new_unit->map(new_space, record->data, MemAttr{});
+        if (!new_local) {
+            for (auto *undo : new_locals) {
+                new_unit->unmap(new_space, undo);
             }
-            new_unit->dlloc(new_local);
+            new_unit->dlloc(new_space);
             return;
         }
+        new_locals.append(new_local);
     }
 
     // 3. 新映射全部成功后再切换
+    size_t i = 0;
     for (auto *record = space.map_l; record; record = record->next) {
-        old_unit->unmap(space.local, record->data);
+        old_unit->unmap(space.local, record->local);
+        record->local = new_locals[i++];
+        record->mod = to;
     }
     old_unit->dlloc(space.local);
 
-    space.local = new_local;
+    space.local = new_space;
     space.mod = to;
 }

@@ -13,11 +13,13 @@ class ImageMemoryManager {
     union alignas(32u) MemSpaceNode {
         struct MapRecord {
             mem::ImageMemoryMap data;
+            mem::LocalImageMemoryMap *local;
             MapRecord *next;
+            mem::ProtectMod mod;
         } mr;
         struct SpaceRecord {
             MapRecord *map_l;
-            mem::LocalImageMemoryMap *local;
+            mem::LocalMemSpace *local;
             SpaceRecord *fa_n;
             SpaceRecord *next;
             SpaceRecord *son_l;

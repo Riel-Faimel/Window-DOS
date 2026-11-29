@@ -22,11 +22,12 @@ public:
     void set_len(size_t len_) { len = ByteNum{len_}; }
     template<typename T>
     operator T *() {
-        if (
-            len == ByteNum{sizeof(T)} && 
-            static_cast<size_t>(static_cast<mem::Pointer<void>>(ptr)) % alignof(T) != 0
-        ) return reinterpret_cast<T *>(static_cast<size_t>(static_cast<mem::Pointer<void>>(ptr)));
-        else return nullptr;
+        const u32 address = static_cast<u32>(
+            static_cast<mem::Pointer<void>>(ptr)
+        );
+        if (address % alignof(T) == 0)
+            return reinterpret_cast<T *>(address);
+        return nullptr;
     }
     dynamic_ptr &operator++ () {
         ptr += len;

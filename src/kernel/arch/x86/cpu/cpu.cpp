@@ -49,9 +49,9 @@ TCB *x86::run(void (*func)(size_t, void *), size_t argc, void *argv, mem::LocalM
     u32 cr3 = 0;
     u16 ldtr = 0;
 
-    if (auto *p = dynamic_cast<paging::Local *>(ms)) {
+    if (auto *p = dynamic_cast<paging::Space *>(ms); p) {
         cr3 = reinterpret_cast<u32>(p->pd());
-    } else if (auto *s = dynamic_cast<segment::Local *>(ms)) {
+    } else if (auto *s = dynamic_cast<segment::Space *>(ms); s) {
         ldtr = s->selector();
     }
     // raw/root 没有硬件状态，沿用当前内核页表。

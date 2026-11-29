@@ -1,4 +1,4 @@
-#pragma GCC optimize("Os")
+#pragma GCC optimize("O3")
 #include "_phy.hpp"
 
 using namespace mem;

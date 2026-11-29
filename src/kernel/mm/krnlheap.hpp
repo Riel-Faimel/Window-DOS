@@ -62,16 +62,11 @@ protected:
 
             struct iterator {
                 SubZone *ptr;
-                u8 done = 2;
 
                 iterator(SubZone *p): ptr{p}{}
                 SubZone &operator*() { return *ptr; }
-                bool operator!= (const iterator &) { 
-                    if (done == 1) {
-                        done--;
-                        return true;
-                    };
-                    return done; 
+                bool operator!= (const iterator &oth) {
+                    return ptr != oth.ptr;
                 }
                 iterator &operator++();
             };

@@ -1,4 +1,4 @@
-#pragma GCC optimize("Os")
+#pragma GCC optimize("O3")
 #include "_krnlheap.hpp"
 
 using namespace mem;
@@ -100,7 +100,6 @@ void KernelHeapFormat::format(void *base) {
     sb = (SuperBlock *)new (Pointer<ObjHeader>{baseaddr}) SuperBlock {
         .magic = SuperBlockMagic, .total_pages = pages
     };
-    ASMLabelMark(enter)
     sb->page_head = (PageHead *) new (sb+1) PageHead {
         Pointer<int>(baseaddr + static_cast<ByteNum>(pages))
     };
@@ -136,8 +135,8 @@ u32 KernelHeapFormat::PageHead::get_free_size() {
 }
 KernelHeapFormat::PageHead::tran::iterator &
 KernelHeapFormat::PageHead::tran::iterator::operator++() {
-    if (done == 0) return *this;
-    if (ptr->is_end_dc()) done = 1;
+    if (!ptr) return *this;
+    if (ptr->is_end_dc()) ptr = nullptr;
     else ptr = static_cast<SubZone *>(ptr->end);
     return *this;
 }
@@ -203,11 +202,12 @@ mem::MemStatus KernelHeap::heap_status() {
 
             const auto step = ByteNum{subzone.objsize};
             for (auto obj : rtl::range {
-                rtl::dynamic_ptr{begin, step}, 
+                rtl::dynamic_ptr{begin, step},
                 rtl::dynamic_ptr{end, step}
             }) {
                 re.total_mem += step;
                 const auto *head = static_cast<const ObjHeader *>(obj);
+                if (!head) continue;
                 if (head->head_guard == ObjectHeadGuard) {
                     re.alloced_mem += step;
                     re.used_mem += ByteNum{size_classes[level]};
@@ -268,6 +268,8 @@ void *KernelHeap::alloc(size_t size) {
 }
 __attribute__((optimize("O3"), hot))
 void KernelHeap::dlloc(void *ptr, size_t) {
+    if (!ptr) return;
+
     auto objhead = static_cast<ObjHeader *>(ptr)-1;
     if (objhead->head_guard == ObjectSingalGuard) {
         objhead->head_guard = 0;

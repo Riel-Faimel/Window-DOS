@@ -61,7 +61,10 @@ FexecExceptionCode TaskManager::exec(String filepath, size_t argc, void *argv) {
     driverletterspace->close(win);
     
     // TODO: set MemSpace
-    Multi_Channel_executor.run((void (*)(size_t,void *))entry_point, argc, argv, {}, 1, 3);
+    Multi_Channel_executor.run(
+        (void (*)(size_t, void *))entry_point,
+        argc, argv, {}, 1, 3
+    );
 
     return FexecExceptionCode::NoException;
 }
