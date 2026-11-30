@@ -111,7 +111,7 @@ protected:
     PageHead *search_page(void *);
     SubZone *search_zone(void *, PageHead *);
 
-    KernelHeapFormat(SuperBlock* page_base);
+    KernelHeapFormat();
     
 
     constexpr static size_t HeapAlign = 8;
@@ -140,6 +140,7 @@ struct KernelHeap : public mem::KernelHeapFormat {
     KernelHeap();
     void *alloc(size_t);
     void dlloc(void *, size_t = -1);
+    void zip();
 };
 
 extern KernelHeap *heap;

@@ -157,7 +157,7 @@ unsigned FAT16::read(void *buf, unsigned h, unsigned byte, unsigned count) {
     return bytes_read;
 }
 
-unsigned FAT16::write(void *buf, unsigned handle, unsigned byte, unsigned count) {
+unsigned FAT16::write(void *, unsigned, unsigned, unsigned) {
     return 0;
 }
 

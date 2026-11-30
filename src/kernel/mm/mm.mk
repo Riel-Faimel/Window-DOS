@@ -1,6 +1,6 @@
-$(BUILD_DIR)kernel/mm/phy.o: $(SRC_DIR)kernel/mm/phy.cpp
+$(BUILD_DIR)kernel/mm/phy.o: $(SRC_DIR)kernel/mm/phy_exp.cpp
+$(BUILD_DIR)kernel/mm/mm.o: $(SRC_DIR)kernel/mm/mm_exp.cpp
 $(BUILD_DIR)kernel/mm/imm.o: $(SRC_DIR)kernel/mm/imm.cpp
-$(BUILD_DIR)kernel/mm/mm.o: $(SRC_DIR)kernel/mm/mm.cpp
 $(BUILD_DIR)kernel/mm/krnlheap.o: $(SRC_DIR)kernel/mm/krnlheap.cpp
 
 OBJ += \

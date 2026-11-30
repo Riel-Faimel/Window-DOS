@@ -83,7 +83,7 @@ HotFunc unsigned PhysicalPage::dloc(PagePackage addrpkg) {
     if (!s) {
         neaten();
         s = mem_list_root.findspace();
-        if (!s) return -1;
+        if (!s) throw exception::PhyMem{exception::PhyMem::NoNodeSpace};
     }
     mem_list *new_node = new (s) mem_list{
         .mem = { .address = addrpkg.base, .len = static_cast<ByteNum>(addrpkg.pages) },
@@ -140,11 +140,11 @@ conditions{ptr}, thisptr{*mem_list_root}, lastptr{mem_list_root.start}, no_mem{f
     { done = true; }
 }
 HotFunc PagePackage PhysicalPage::address_generator::iterator::operator*() {
+    using namespace exception;
     Address alloc_addr{0u};
     PageNum alloc_page;
     if (no_mem) {
-        done = true;
-        return { .base = Address{0u}, .pages = PageNum{}, };
+        throw PhyMem{PhyMem::NoMem};
     }
     if (conditions->need_continuous) {
 
@@ -165,6 +165,7 @@ for(char i = 0;i < 2;i++){
     }
     physicalpage.neaten();
 }
+        throw PhyMem{PhyMem::NoContiBlk};
     } else {
 
 auto node_pagenum = static_cast<PageNum>(thisptr->mem.len);

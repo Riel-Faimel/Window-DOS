@@ -3,3 +3,4 @@
 #include "imm.hpp"
 #include <global/new.hpp>
 #include <global/macro.hpp>
+#include <exception>

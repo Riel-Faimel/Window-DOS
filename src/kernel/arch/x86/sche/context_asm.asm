@@ -5,6 +5,10 @@ extern sche_c
 
 %include ".\\src\\kernel\\arch\\x86\\sche\\tcb.asm"
 
+; keep:
+;   when enter interrupt context
+;   set fs into 0x30 to get object
+
 sche_entry:
     mov ecx, [fs:4]
     push eax
@@ -150,5 +154,7 @@ _Sring3_back:
     iret
 
 _Sexit:
+    mov eax, 0x30
+    mov fs, eax
     mov eax, 2
     jmp sche_entry

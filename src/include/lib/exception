@@ -2,6 +2,7 @@
 #define __lib_exception
 
 #include <typeinfo>
+#include <global/type.hpp>
 
 namespace std {
 
@@ -16,5 +17,40 @@ public:
 };
 
 } // namespace std
+
+namespace exception {
+    
+class Kernel {
+public:
+    virtual ~Kernel() = default;
+};
+
+class Memory : public Kernel {
+public:
+    ~Memory() = default;
+};
+
+class PhyMem final : public Memory {
+public:
+    enum excode : u32 {
+        NoMem,
+        NoContiBlk,
+        NoNodeSpace,
+    } code;
+    PhyMem(excode code_): Memory{}, code{code_} {}
+    ~PhyMem() = default;
+};
+
+class MemDie final : public Memory {
+public:
+    enum excode : u32 {
+        NoMem,
+        UnKnownFault,
+    } code;
+    MemDie(excode code_): Memory{}, code{code_} {}
+    ~MemDie() = default;
+};
+
+} // namespace exception 
 
 #endif

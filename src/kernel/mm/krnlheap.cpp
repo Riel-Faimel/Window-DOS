@@ -4,19 +4,14 @@
 using namespace mem;
 KernelHeap *heap;
 
-KernelHeap::KernelHeap(): KernelHeapFormat{nullptr} { heap = this; }
+KernelHeap::KernelHeap(): KernelHeapFormat{} { heap = this; }
 
-KernelHeapFormat::KernelHeapFormat(SuperBlock *page_base){
-    if (page_base == nullptr) {
-        auto pkg = memorymanager.alloc({}, 4096u*4096u, {.ring = 0});
-        format(pkg);
-    } else if (page_base->magic == SuperBlockMagic) {
-        sb = page_base;
-    }
+KernelHeapFormat::KernelHeapFormat(){
+    auto pkg = memorymanager.alloc({}, 4096u*4096u, {.ring = 0});
+    format(pkg);
 }
 KernelHeapFormat::SubZone *KernelHeapFormat::createzone(u32 level) {
     u32 size_need = static_cast<u32>(slot_size(level));
-    //kout << "size need = " << size_need << '\n';
 
     for (auto &page : rtl::list_tranveser{sb->page_head})
     if (page.get_free_size() > size_need) // page large enough
@@ -224,8 +219,7 @@ mem::MemStatus KernelHeap::heap_status() {
     if (re.used_mem > re.alloced_mem) re.used_mem = re.alloced_mem;
     return re;
 }
-__attribute__((optimize("O3"), hot))
-void *KernelHeap::alloc(size_t size) {
+HotFunc void *KernelHeap::alloc(size_t size) {
     auto level = size_to_level(size);
     if (level == -1) {
         // alloc as page
@@ -266,8 +260,7 @@ void *KernelHeap::alloc(size_t size) {
     }
     return nullptr;
 }
-__attribute__((optimize("O3"), hot))
-void KernelHeap::dlloc(void *ptr, size_t) {
+HotFunc void KernelHeap::dlloc(void *ptr, size_t) {
     if (!ptr) return;
 
     auto objhead = static_cast<ObjHeader *>(ptr)-1;
@@ -286,7 +279,9 @@ void KernelHeap::dlloc(void *ptr, size_t) {
         zone.free_count++;
     }
 }
-
+HotFunc void KernelHeap::zip() {
+    // give back null zone
+}
 //======
 
 void *operator new(size_t size) { return heap->alloc(size); }

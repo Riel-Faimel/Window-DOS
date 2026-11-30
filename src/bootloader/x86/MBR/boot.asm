@@ -139,7 +139,7 @@ dap:
     .lba_low: dd 1
     .lba_high: dd 0
 total_sectors:
-    dd 256+128
+    dd 512
 
 times 320-($-$$) db 0
 INFO:

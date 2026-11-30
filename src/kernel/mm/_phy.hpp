@@ -2,11 +2,12 @@
 
 #include <startinfo>
 #include <global/new.hpp>
+#include <global/macro.hpp>
 #include <HL/generator>
 #include <HL/utility>
 #include <HL/atomic>
 #include <stdio>
-#include <global/macro.hpp>
+#include <exception>
 
 #define StackSize 4096
 

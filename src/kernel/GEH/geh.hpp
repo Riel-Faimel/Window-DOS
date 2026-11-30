@@ -5,6 +5,10 @@
 
 namespace {
 
+enum class GlobalExceptionType : u32 {
+UnwindBreak,
+};
+
 class GlobalExceptionHandler {
 public:
     GlobalExceptionHandler() = default;

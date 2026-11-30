@@ -82,9 +82,7 @@ void eh_frame_tranveser(__cxa_exception *header, void *obj) {
 
     // 展开失败（走到没有 FDE 的栈顶）：交给异常自己的 terminate_handler
     if (header && header->terminateHandler)
-        header->terminateHandler(
-            GlobalExceptionType::UnwindBreak, header, obj
-        );
+        header->terminateHandler(header, obj);
     while(1);
 }
 
