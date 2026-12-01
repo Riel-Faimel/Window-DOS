@@ -1,9 +1,9 @@
 #include "TM.hpp"
-
-#include <SrvDevMgr/DLS.hpp>
-#include <stdio>
 #define LocalDebug
 #include <global/macro.hpp>
-
-#include <SrvDevMgr/sdef.hpp>
+#include <stdio>
+#include <lib32>
 #include "exec_form/exCOM.hpp"
+#include <SrvDevMgr/sdef.hpp>
+#include <SrvDevMgr/DLS.hpp>
+#include <WM/wm.hpp>

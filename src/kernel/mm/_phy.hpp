@@ -6,6 +6,7 @@
 #include <HL/generator>
 #include <HL/utility>
 #include <HL/atomic>
+#include <HL/function>
 #include <stdio>
 #include <exception>
 

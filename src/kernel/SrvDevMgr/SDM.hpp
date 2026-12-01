@@ -3,7 +3,7 @@
 
 #include <interface/srvdev/stream.hpp>
 #include <String>
-#include <interface/wm/Window.hpp>
+#include <interface/wm/wh.hpp>
 #include <HL/container>
 
 /**
@@ -17,7 +17,7 @@ public:
         String name;
     };
 
-    rtl::array<Entry> space;
+    rtl::list<Entry> space;
     unsigned id_count = 1;
 
     StreamDeviceManager();
@@ -30,12 +30,12 @@ public:
     /**
      * 按名字打开：把流服务挂到窗口句柄上（win.extra）；没找到就留空。
      */
-    void open(WinHandle &, String);
+    void open(SDMHandle &, String);
 
     /**
      * 从窗口句柄读 n 个字节，返回实际读到的数量（0 = 现在没有数据）。
      */
-    unsigned read(WinHandle &, void *buf, unsigned n);
+    unsigned read(SDMHandle &, void *buf, unsigned n);
 };
 
 extern StreamDeviceManager *sdm;

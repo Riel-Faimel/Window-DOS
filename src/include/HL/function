@@ -1,0 +1,51 @@
+#ifndef __include_HL_function
+#define __include_HL_function
+
+#include <global/type.hpp>
+#include <HL/utility>
+
+namespace rtl {
+
+template<typename Signature>
+class function;
+
+template<typename Ret, typename... Args>
+class function<Ret(Args...)> {
+    Ret (*fn_)(Args...) = nullptr;
+
+public:
+    constexpr function(Ret (*fn)(Args...)) noexcept : fn_{fn} {}
+
+    Ret operator()(Args &&...args) const {
+        return fn_(rtl::forward(args)...);
+    }
+};
+
+template<typename F>
+class tryfunction {
+    F fn_;
+    size_t remaining_;
+
+public:
+    tryfunction(F fn, size_t times = 1)
+        : fn_{fn}, remaining_{times} {}
+
+    template<typename... Args>
+    decltype(auto) operator()(Args &&...args) {
+        using Ret = decltype(fn_(rtl::forward(args)...));
+
+        if (!remaining_) return Ret{};
+        --remaining_;
+        return fn_(rtl::forward(args)...);
+    }
+};
+
+template<typename Ret, typename... Args>
+function(Ret (*)(Args...)) -> function<Ret(Args...)>;
+
+template<typename F>
+tryfunction(F, size_t = 1) -> tryfunction<F>;
+
+} // namespace rtl
+
+#endif

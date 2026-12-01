@@ -147,9 +147,10 @@ HotFunc PagePackage PhysicalPage::address_generator::iterator::operator*() {
         throw PhyMem{PhyMem::NoMem};
     }
     if (conditions->need_continuous) {
+        rtl::tryfunction try_neaten_once {[](){ physicalpage.neaten(); return true; }};
 
-for(char i = 0;i < 2;i++){
-    // try 2
+        while (true) {
+        // try 2
     for (auto &node : mem_list_root.as_list()) {
         alloc_page = conditions->needpages;
         auto total_pages = static_cast<PageNum>(node.mem.len);
@@ -163,9 +164,9 @@ for(char i = 0;i < 2;i++){
             return { .base = alloc_addr, .pages = alloc_page, };
         }
     }
-    physicalpage.neaten();
-}
+        if (try_neaten_once()) continue;
         throw PhyMem{PhyMem::NoContiBlk};
+        }
     } else {
 
 auto node_pagenum = static_cast<PageNum>(thisptr->mem.len);

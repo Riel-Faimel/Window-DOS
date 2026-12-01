@@ -9,7 +9,7 @@
 #include "DLS_.hpp"
 #include <global/type.hpp>
 #include <interface/srvdev/cluster.hpp>
-#include <global/WinHandle.hpp>
+#include <interface/wm/wh.hpp>
 #include <PDS/pds.hpp>
 #include <string>
 #include <HL/container>
@@ -26,10 +26,6 @@ public:
     };
     rtl::array<DriveInfo> space;
 
-    struct Handle {
-        unsigned ID;
-        unsigned file_handle;
-    };
     unsigned did_count = 1;
     /**
      * skip A:
@@ -46,32 +42,32 @@ public:
     /**
      * read/write(Window, begin byte, byte nums) for read by sectors
      */
-    unsigned read(void *, Handle *, unsigned, unsigned);
-    unsigned write(void *, Handle *, unsigned, unsigned);
+    unsigned read(void *, CDMHandle *, unsigned, unsigned);
+    unsigned write(void *, CDMHandle *, unsigned, unsigned);
     /**
      * start(Window, String "A:") for open a device only
      * open(Window, String "A:\") for open a device also path on it
      */
-    unsigned start(WinHandle&, String);
-    unsigned open(WinHandle&, String);
-    unsigned close(WinHandle&);
+    unsigned open(CDMHandle *, String);
+    unsigned close(CDMHandle *);
     /**
      * creat/del(Window, String path) for files or folders, 
      * folder as file in this way
      */
-    unsigned create(WinHandle&, String);
-    unsigned del(WinHandle&, String);
+    unsigned create(CDMHandle *, String);
+    unsigned del(CDMHandle *, String);
     /**
      * Info(Window, String path) for get info of a file or folder or device
      */
-    Cluster::ClusterInfo *info(Handle *, String);
-    unsigned cmd(Handle *, unsigned, String, void *argv, unsigned argc);
+    Cluster::ClusterInfo *info(CDMHandle *, String);
+    unsigned cmd(CDMHandle *, unsigned, String, void *argv, unsigned argc);
     /**
      * mmap(Window, String) for map handling object to memory
      */
-    void *mmap(Handle *, void *);
+    void *mmap(CDMHandle *, void *);
 private:
-    Cluster *search_disk(Handle *);
+    Cluster *search_disk(CDMHandle *);
+    rtl::pair<CDMHandle *, unsigned> start_disk(String);
 };
 
 #endif

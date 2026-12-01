@@ -1,5 +1,6 @@
 #pragma GCC optimize("Os")
 #include "_bs.hpp"
+#include <WM/wm.hpp>
 
 using namespace svm;
 
@@ -36,13 +37,21 @@ bool status_module_from_name(const String &name, StatusModule &out) {
 
 } // namespace
 
-BasicShell::BasicShell(): win{} {
-    if (sdm) sdm->open(win, String("kbd"));
+BasicShell::BasicShell(): win{nullptr} {
+    if (window_manager)
+        win = window_manager->sdm_open(String("kbd"));
+}
+
+BasicShell::~BasicShell() {
+    if (win && window_manager)
+        window_manager->close(win);
 }
 
 char BasicShell::getch() {
     while (keypos >= keylen) {
-        const unsigned n = sdm ? sdm->read(win, keybuf, sizeof keybuf) : 0;
+        const unsigned n = (sdm && win)
+            ? sdm->read(*win, keybuf, sizeof keybuf)
+            : 0;
         if (n == 0) { asm volatile ("hlt"); continue; }
         keylen = n;
         keypos = 0;

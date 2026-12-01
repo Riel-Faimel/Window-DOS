@@ -36,7 +36,7 @@ HotFunc void *MemoryManager::alloc(mem::MemSpace space, size_t size, MemAttr att
     if (!size) return nullptr;
     const PageNum pages{static_cast<u64>(static_cast<u64>(size) + 4095u) / 4096u};
 
-    try {
+    auto al = [&]() -> void * {
         
         if (!free_list && !grow()) throw MemDie{MemDie::NoMem};
 
@@ -76,18 +76,31 @@ HotFunc void *MemoryManager::alloc(mem::MemSpace space, size_t size, MemAttr att
             used_list = record;
             return image;
         }
+
+        throw MemDie{MemDie::NoMem};
+    };
+
+    rtl::tryfunction try_zip_once {[](){ heap->zip(); return true; }};
+    rtl::tryfunction try_get_once {[](){ return true; }};
+
+    while (true) try {
+        return al();
     } catch (const PhyMem &e) {
         switch (e.code) {
         case PhyMem::NoMem:
-        case PhyMem::NoNodeSpace:
-        case PhyMem::NoContiBlk:
+        case PhyMem::NoContiBlk: {
+            if (try_zip_once()) continue;
             throw MemDie{MemDie::NoMem};
-        default:
+        } break;
+        case PhyMem::NoNodeSpace: {
+            if (try_get_once()) continue;
+            throw MemDie{MemDie::NoMem};
+        } break;
+        default: {
             throw MemDie{MemDie::UnKnownFault};
+        } break;
         }
     }
-
-    throw MemDie{MemDie::NoMem};
 }
 
 HotFunc void MemoryManager::dlloc(mem::MemSpace, void *ptr, size_t) {

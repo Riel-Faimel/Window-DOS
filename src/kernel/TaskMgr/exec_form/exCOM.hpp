@@ -5,7 +5,7 @@
 #include <interface/exe_resolv.hpp>
 
 class exCOM : public ExecLoader {
-    WinHandle win;
+    CDMHandle *win;
     #pragma pack(push, 1)
     struct Header {
         u8 magic[4];
@@ -21,7 +21,7 @@ class exCOM : public ExecLoader {
     #pragma pack(pop)
 public:
     exCOM(){}
-    bool execable(const WinHandle &win_) override;
+    bool execable(CDMHandle *) override;
 
     void load() override;
 

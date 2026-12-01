@@ -1,72 +1,93 @@
 #include "_wm.hpp"
+#include <SrvDevMgr/SDM.hpp>
+#include <SrvDevMgr/DLS.hpp>
 
-WindowManager *window_manager __attribute__((section(".data"))) = nullptr;
+WindowManager *window_manager = nullptr;
 
-WinHandle::WinHandle():handle{0},  extra{nullptr}, size{0} {
-    if (!window_manager || !window_manager->regist(*this)) [[unlikely]]
-        throw "WinHandle registration failed";
-}
-
-WinHandle::WinHandle(WinHandle *oth):
-handle{0}, extra{oth ? oth->extra : nullptr}, size{oth ? oth->size : 0} {
-    if (!window_manager || !window_manager->regist(*this)) [[unlikely]]
-        throw "WinHandle registration failed";
-}
-
-WinHandle::WinHandle(const WinHandle &oth):
-handle{0}, extra{oth.extra}, size{oth.size} {
-    if (!window_manager || !window_manager->regist(*this)) [[unlikely]]
-        throw "WinHandle registration failed";
-}
-
-WinHandle &WinHandle::operator=(const WinHandle &oth) {
-    if (this == &oth) return *this;
-
-    if (handle && window_manager)
-        window_manager->destroy(*this);
-
-    extra = oth.extra;
-    size = oth.size;
-    handle = 0;
-
-    if (!window_manager || !window_manager->regist(*this)) [[unlikely]]
-        throw "WinHandle registration failed";
-
-    return *this;
-}
+WinHandle::WinHandle(): id_{nullptr} {}
 
 WinHandle::~WinHandle() {
-    if (handle && window_manager)
-        window_manager->destroy(*this);
+    if (window_manager && id_)
+        window_manager->remove(id_);
 }
 
-bool WindowManager::regist(WinHandle &win) {
-    if (win.handle) return true;
-    if (next_handle == 0) return false;
+WindowManager::WindowManager(): handles{}, strategies{} { window_manager = this; }
 
-    handles.append(&win);
-    win.handle = next_handle++;
-    return true;
+void *WindowManager::append(WinHandle *win) {
+    if (!win) return nullptr;
+
+    void *node = handles.append_node(win);
+    win->id_ = node;
+    return node;
 }
 
-bool WindowManager::destroy(WinHandle &win) {
-    if (!win.handle) return false;
+WinHandle *WindowManager::lookup(void *id) {
+    if (!id) return nullptr;
 
-    for (size_t i = 0; i < handles.get_size(); i++) {
-        if (handles[i] != &win) continue;
+    auto *node = static_cast<rtl::list<WinHandle *>::Node *>(id);
+    return *node->data();
+}
 
-        handles.remove(i);
-        win.handle = 0;
-        return true;
+void WindowManager::remove(void *id) {
+    if (!id) return;
+
+    auto *node = static_cast<rtl::list<WinHandle *>::Node *>(id);
+    handles.remove_node(node);
+}
+
+SDMHandle *WindowManager::sdm_open(String name) {
+    if (!sdm) return nullptr;
+
+    auto *h = new SDMHandle{};
+    sdm->open(*h, name);
+    if (!h->stm_id) {
+        delete h;
+        return nullptr;
     }
-    return false;
+
+    append(h);
+    return h;
 }
 
-WindowManager::WindowManager(): handles{}, strategies{} {
-    if (window_manager) [[unlikely]]
-        throw "WindowManager already initialized";
+void WindowManager::close(SDMHandle *h) {
+    if (!h) return;
 
-    window_manager = this;
+    void *id = h->id_;
+    h->id_ = nullptr;
+    remove(id);
+    delete h;
+}
+
+CDMHandle *WindowManager::cdm_open(String path) {
+    if (!driverletterspace) return nullptr;
+
+    auto *h = new CDMHandle{0, 0};
+    const unsigned result = driverletterspace->open(h, path);
+    if (result != 0) {
+        delete h;
+        return nullptr;
+    }
+
+    append(h);
+    return h;
+}
+
+void WindowManager::close(CDMHandle *h) {
+    if (!h) return;
+
+    void *id = h->id_;
+    h->id_ = nullptr;
+    remove(id);
+    delete h;
+}
+
+void WindowManager::close(WinHandle *h) {
+    if (!h) return;
+
+    void *id = h->id_;
+    h->id_ = nullptr;
+    remove(id);
+    delete h;
 }
 
 bool WindowManager::append(SyscallHandler *strategy, unsigned vector) {

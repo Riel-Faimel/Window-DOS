@@ -135,7 +135,6 @@ KernelHeapFormat::PageHead::tran::iterator::operator++() {
     else ptr = static_cast<SubZone *>(ptr->end);
     return *this;
 }
-
 KernelHeapFormat::PageHead *KernelHeapFormat::search_page(void *obj) {
     for (auto &page : rtl::list_tranveser{sb->page_head})
     if (obj > (void *)&page && obj < page.page_end) return &page;
@@ -145,6 +144,59 @@ KernelHeapFormat::SubZone *KernelHeapFormat::search_zone(void *obj, KernelHeapFo
     for (auto &subzone : page->subzone_tranveser())
     if (obj > &subzone+1 && obj < subzone.end) return &subzone;
     return nullptr;
+}
+bool KernelHeapFormat::page_is_empty(PageHead *page) {
+    for (auto &subzone : page->subzone_tranveser()) {
+        if (subzone.is_end_dc()) continue;
+        if (!subzone.objsize || !subzone.end) continue;
+
+        for (auto *obj = reinterpret_cast<ObjHeader *>(&subzone + 1);
+             reinterpret_cast<u8 *>(obj) < reinterpret_cast<u8 *>(subzone.end);
+             obj = reinterpret_cast<ObjHeader *>(
+                 reinterpret_cast<u8 *>(obj) + subzone.objsize
+             )) {
+            if (obj->head_guard == ObjectHeadGuard) return false;
+        }
+    }
+    return true;
+}
+void KernelHeapFormat::unlink_page_free_objects(PageHead *page) {
+    for (auto &subzone : page->subzone_tranveser()) {
+        if (subzone.is_end_dc()) continue;
+        if (!subzone.objsize || !subzone.end) continue;
+
+        int level = -1;
+        for (u32 l = 0; l < SizeClassCount; ++l) {
+            if (slot_size(l) == subzone.objsize) {
+                level = static_cast<int>(l);
+                break;
+            }
+        }
+        if (level < 0) continue;
+
+        for (auto *obj = reinterpret_cast<ObjHeader *>(&subzone + 1);
+             reinterpret_cast<u8 *>(obj) < reinterpret_cast<u8 *>(subzone.end);
+             obj = reinterpret_cast<ObjHeader *>(
+                 reinterpret_cast<u8 *>(obj) + subzone.objsize
+             )) {
+            if (obj->head_guard != 0) continue;
+
+            ObjHeader *prev = nullptr;
+            ObjHeader *cur = sb->free_zones[level].obj_start;
+            while (cur) {
+                if (cur == obj) {
+                    if (prev) prev->next = obj->next;
+                    else sb->free_zones[level].obj_start =
+                        static_cast<ObjHeader *>(obj->next);
+                    if (sb->free_zones[level].free_count)
+                        --sb->free_zones[level].free_count;
+                    break;
+                }
+                prev = cur;
+                cur = static_cast<ObjHeader *>(cur->next);
+            }
+        }
+    }
 }
 
 
@@ -280,7 +332,42 @@ HotFunc void KernelHeap::dlloc(void *ptr, size_t) {
     }
 }
 HotFunc void KernelHeap::zip() {
-    // give back null zone
+    if (!sb) return;
+
+    PageHead *prev = nullptr;
+    PageHead *page = sb->page_head;
+
+    while (page) {
+        PageHead *next = page->next;
+
+        // The superblock lives in the first page; that page can never be
+        // returned without destroying the heap itself.
+        const auto *page_begin = reinterpret_cast<const u8 *>(page);
+        const auto *page_end = reinterpret_cast<const u8 *>(page->page_end);
+        const auto *sb_ptr = reinterpret_cast<const u8 *>(sb);
+        if (sb_ptr >= page_begin && sb_ptr < page_end) {
+            prev = page;
+            page = next;
+            continue;
+        }
+
+        if (page_is_empty(page)) {
+            unlink_page_free_objects(page);
+
+            if (prev) prev->next = next;
+            else sb->page_head = next;
+
+            const size_t bytes = static_cast<size_t>(
+                page_end - page_begin
+            );
+            memorymanager.dlloc({}, page, bytes);
+            page = next;
+            continue;
+        }
+
+        prev = page;
+        page = next;
+    }
 }
 //======
 

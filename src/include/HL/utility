@@ -23,7 +23,7 @@ struct remove_reference<T&&> {
 
 //catch and change to T&&
 template<typename T>
-constexpr decltype(auto) move(T &&obj){ //decltype for DO NOT automatic degradation
+constexpr decltype(auto) move(T &&obj){
     return static_cast<typename remove_reference<T>::type &&>(obj);
 }
 

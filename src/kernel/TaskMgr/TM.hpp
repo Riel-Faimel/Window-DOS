@@ -6,11 +6,12 @@
  * task include thread and sources list
  */
 
-#include <lib/string>
-#include <HL/container>
-#include <multiCE/Multi-Channel_exec.hpp>
 #include <interface/exe_resolv.hpp>
 #include <interface/TD/PCB.hpp>
+#include <interface/wm/wh.hpp>
+#include <HL/container>
+#include <lib/string>
+#include <multiCE/Multi-Channel_exec.hpp>
 
 enum class FexecExceptionCode : u8 {
     // done
@@ -34,7 +35,7 @@ class TaskManager {
             UnknowFormat,
         };
         MainLoader();
-        rtl::pair<ExceptionCode, void *> load(const WinHandle &);
+        rtl::pair<ExceptionCode, void *> load(CDMHandle *);
         void append(ExecLoader *);
     } mainloader;
 

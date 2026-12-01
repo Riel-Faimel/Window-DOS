@@ -3,10 +3,8 @@
 #define LocalDebug
 #include <global/macro.hpp>
 
-bool exCOM::execable(const WinHandle &win_) {
-    win = win_;
-
-    driverletterspace->read(&buf, (DLS::Handle *)win.extra, 0, sizeof(Header));
+bool exCOM::execable(CDMHandle *win_) {
+    driverletterspace->read(&buf, win_, 0, sizeof(Header));
     if (buf.magic[0] != 'E' || buf.magic[1] != 'C' || 
         buf.magic[2] != 'O' || buf.magic[3] != 'M'
     ) {
@@ -16,14 +14,16 @@ bool exCOM::execable(const WinHandle &win_) {
             << (char)buf.magic[2] << (char)buf.magic[3] 
         << '\n';)
         return false;
-    } else { return true; }
+    } else {
+        win = win_;
+        return true;
+    }
 }
 
 void exCOM::load() {
-    auto h = (DLS::Handle *)win.extra;
-    driverletterspace->read((void*)buf.text_start, h, buf.text_offset, buf.text_size);
+    driverletterspace->read((void*)buf.text_start, win, buf.text_offset, buf.text_size);
     if (buf.data_size > 0) {
-        driverletterspace->read((void*)buf.data_start, h, buf.data_offset, buf.data_size);
+        driverletterspace->read((void*)buf.data_start, win, buf.data_offset, buf.data_size);
     }
     if (buf.bss_size > 0) {
         __builtin_memset((void*)((u8 *)buf.data_start + buf.data_size), 0, buf.bss_size);

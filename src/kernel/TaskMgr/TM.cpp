@@ -1,5 +1,4 @@
 #include "_TM.hpp"
-#include <lib32>
 
 TaskManager *taskmgr;
 
@@ -21,7 +20,7 @@ void caller(size_t n, void *v) {
 TaskManager::MainLoader::MainLoader(): loader_l{} {}
 
 rtl::pair<TaskManager::MainLoader::ExceptionCode, void *> 
-TaskManager::MainLoader::load(const WinHandle &win) {
+TaskManager::MainLoader::load(CDMHandle *win) {
     if (loader_l.get_size() == 0) loader_l.append(new exCOM);
 
     for (auto el : loader_l) {
@@ -39,26 +38,24 @@ void TaskManager::MainLoader::append(ExecLoader *el) { loader_l.append(el); }
 TaskManager::TaskManager():mainloader{}, pcb_l{} { taskmgr = this; }
 
 FexecExceptionCode TaskManager::exec(String filepath, size_t argc, void *argv) {
-    WinHandle win{};
-
-    auto err1 = driverletterspace->open(win, filepath);
-    if (err1) switch (err1) {
-    case ClusterDeviceManagerDefination_OpenErrorCode_NoSuchDisk:
-    case ClusterDeviceManagerDefination_OpenErrorCode_NotCloseHandler: {
-        return FexecExceptionCode::OpenFileFailed;
-    } break;
-    default: {
-        return FexecExceptionCode::DLSFault;
-    } break;
-    }
-    auto [err2, entry_point] = mainloader.load(win);
+    auto file = window_manager->cdm_open(filepath);
+    // auto err1 = driverletterspace->open(&win, filepath);
+    // if (err1) switch (err1) {
+    // case ClusterDeviceManagerDefination_OpenErrorCode_NoSuchDisk:
+    // case ClusterDeviceManagerDefination_OpenErrorCode_NotCloseHandler: {
+    //     return FexecExceptionCode::OpenFileFailed;
+    // } break;
+    // default: {
+    //     return FexecExceptionCode::DLSFault;
+    // } break;
+    // }
+    auto [err2, entry_point] = mainloader.load(file);
     if (err2 != MainLoader::ExceptionCode::NoError) {
-        driverletterspace->close(win);
+        window_manager->close(file);
         return FexecExceptionCode::NoExecutable;
     }
-
     // The image is in memory now; the file handle is no longer needed.
-    driverletterspace->close(win);
+    window_manager->close(file);
     
     // TODO: set MemSpace
     Multi_Channel_executor.run(

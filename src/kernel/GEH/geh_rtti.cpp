@@ -1,6 +1,8 @@
 #include "_geh.hpp"
 
 void GlobalExceptionHandler::terminate(GlobalExceptionType type, __cxa_exception *head, void *exception) {
+    (void *)head;
+    (void *)exception;
     switch (type) {
     case GlobalExceptionType::UnwindBreak: {
         kout << "[GEH] <Unwind Fault>\n";

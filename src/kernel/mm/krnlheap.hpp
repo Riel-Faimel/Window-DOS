@@ -111,6 +111,10 @@ protected:
     PageHead *search_page(void *);
     SubZone *search_zone(void *, PageHead *);
 
+    // zip helpers
+    bool page_is_empty(PageHead *);
+    void unlink_page_free_objects(PageHead *);
+
     KernelHeapFormat();
     
 

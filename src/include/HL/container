@@ -588,6 +588,20 @@ public:
     void prepend(const T &obj) { emplace_front_impl(obj); }
     void prepend(T &&obj) { emplace_front_impl(rtl::move(obj)); }
 
+    void *append_node(const T &obj) {
+        Node *node = make_node();
+        tpend(node);
+        bits::construct_at(node->data(), obj);
+        return node;
+    }
+
+    void *append_node(T &&obj) {
+        Node *node = make_node();
+        tpend(node);
+        bits::construct_at(node->data(), rtl::move(obj));
+        return node;
+    }
+
     template<typename... Args>
     T &emplace_back(Args &&...args) { return emplace_back_impl(bits::fwd<Args>(args)...); }
     template<typename... Args>
@@ -674,10 +688,15 @@ public:
         }
     }
 
-    void remove(Node *node) {
+    // 按节点摘链：不扫描，O(1)
+    void remove_node(Node *node) {
         if (!node) return;
         unlink(node);
         destroy_node(node);
+    }
+
+    void remove(Node *node) {
+        remove_node(node);
     }
 
     // 删除所有 == obj 的元素，返回删除个数（原版返回 void，忽略返回值即兼容）

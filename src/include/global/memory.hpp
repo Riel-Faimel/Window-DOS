@@ -184,7 +184,9 @@ public:
     BoxNum &operator += (const BoxNum &oth) { data += oth.data; return *this; }
     BoxNum &operator ++ () { data++; return *this; }
     BoxNum operator ++ (int) { return {data++}; }
+    BoxNum &operator -- () { if (data) --data; return *this; }
     BoxNum operator -- (int) { return {data--}; }
+    explicit operator bool () const { return data != 0; }
 };
 
 class BoxLevel {

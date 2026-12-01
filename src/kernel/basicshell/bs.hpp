@@ -2,7 +2,7 @@
 #define __kernel_basicshell_bs_hpp
 
 #include <global/type.hpp>
-#include <global/WinHandle.hpp>
+#include <interface/wm/wh.hpp>
 #include <lib/string>
 #include <HL/container>
 
@@ -46,7 +46,7 @@ public:
 private:
     static constexpr unsigned line_max = 128;
 
-    WinHandle win;          // 打开 kbd 的句柄
+    SDMHandle *win = nullptr;   // 由 WindowManager 创建并拥有
 
     // 执行状态：由 sysvm->create_thread() 分配，本对象持有。
     SysVMThread *thread = nullptr;
@@ -99,9 +99,10 @@ private:
 
 public:
     BasicShell();
+    ~BasicShell();
 
     /** 有没有打开到输入流（没有的话 read_line 会一直等）。 */
-    bool ready() const { return win.extra != nullptr; }
+    bool ready() const { return win; }
 
     /**
      * 阻塞读一行并编译。空行返回 false。
