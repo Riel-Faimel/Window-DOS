@@ -53,7 +53,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         LocalDebugInfo(if (args.ret) kout << "[S" << (int)args.ret << "]";)
     } break;
 
-    case 0x05: { // cluster open: arg0 = path -> CDMHandle *
+    case 0x05: {
         auto *path = reinterpret_cast<const char *>(args.arg0);
         if (!driverletterspace || !path) {
             args.error = true;
@@ -68,7 +68,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         args.ret = reinterpret_cast<size_t>(win);
     } break;
 
-    case 0x06: { // cluster read: arg0 = handle, arg1 = buf, arg2 = offset, arg3 = count
+    case 0x06: {
         auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
         auto *buf = reinterpret_cast<void *>(args.arg1);
         if (!win || !buf || !driverletterspace) {
@@ -89,7 +89,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         args.ret = got;
     } break;
 
-    case 0x07: { // stream close: arg0 = SDMHandle *
+    case 0x07: {
         auto *win = reinterpret_cast<SDMHandle *>(args.arg0);
         if (!win) {
             args.error = true;
@@ -99,7 +99,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         args.ret = 0;
     } break;
 
-    case 0x08: { // cluster close: arg0 = CDMHandle *
+    case 0x08: {
         auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
         if (!win) {
             args.error = true;
@@ -107,6 +107,27 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         }
         window_manager.close(win);
         args.ret = 0;
+    } break;
+
+    case 0x09: {
+        auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
+        auto *buf = reinterpret_cast<void *>(args.arg1);
+        if (!win || !buf || !driverletterspace) {
+            args.error = true;
+            break;
+        }
+
+        const unsigned put = driverletterspace->write(
+            buf,
+            win,
+            static_cast<unsigned>(args.arg2),
+            static_cast<unsigned>(args.arg3)
+        );
+        if (put == static_cast<unsigned>(-1)) {
+            args.error = true;
+            break;
+        }
+        args.ret = put;
     } break;
 
     default:

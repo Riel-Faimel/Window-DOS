@@ -19,6 +19,21 @@ u8 calc_checksum(char *name) {
     return sum;
 }
 
+inline bool name_equal(const String &a, const String &b) {
+    if (a.length() != b.length()) return false;
+
+    const char *pa = a.c_str();
+    const char *pb = b.c_str();
+    for (unsigned i = 0; i < a.length(); ++i) {
+        char ca = pa[i];
+        char cb = pb[i];
+        if (ca >= 'a' && ca <= 'z') ca = static_cast<char>(ca - 'a' + 'A');
+        if (cb >= 'a' && cb <= 'z') cb = static_cast<char>(cb - 'a' + 'A');
+        if (ca != cb) return false;
+    }
+    return true;
+}
+
 struct CacheObj {
     u32 sector;
     u8 data[512];
@@ -63,6 +78,16 @@ protected:
         if (e && dirty) e->dirty = true;
         return e ? e->data : nullptr;
     }
+
+    void flush() {
+        for (auto &e : m_cache) {
+            if (e.dirty) {
+                disk_write(e.data, e.sector, 1);
+                e.dirty = false;
+            }
+        }
+    }
+
     void invalidate(u32 sector) {
         for (auto &it : m_cache)
         if (it.sector == sector) {
@@ -241,6 +266,7 @@ protected:
 
 template<typename T>
 class DirResolv : public ClusterView<DirResolv<T>> {
+protected:
     using ClusterView<DirResolv<T>>::init;
     using ClusterView<DirResolv<T>>::ptr;
     using ClusterView<DirResolv<T>>::get;
@@ -249,6 +275,8 @@ class DirResolv : public ClusterView<DirResolv<T>> {
 
     size_t rootdir_sec_start = 0;
     size_t rootdir_sec_num = 0;
+
+    DIR root_entry{};
 
     rtl::pair<DIR*, ifMatch> find_dir_entry(u16 cluster, String &&filename) {
         u16 index = 0;
@@ -334,7 +362,7 @@ class DirResolv : public ClusterView<DirResolv<T>> {
                 return ifMatch::BrokenDir;
             }
             
-            if (long_name == filename) return ifMatch::MatchOne;
+            if (name_equal(long_name, filename)) return ifMatch::MatchOne;
             index++;
             return ifMatch::NotFound;
         }
@@ -352,6 +380,7 @@ class DirResolv : public ClusterView<DirResolv<T>> {
         if (entry->_8_3FN.ext[0] != ' ') {
             short_name += '.';
             for (auto ch : entry->_8_3FN.ext) {
+                if (ch == ' ') break;
                 short_name += ch;
             }
         }
@@ -367,7 +396,7 @@ class DirResolv : public ClusterView<DirResolv<T>> {
         }
         )
 
-        if (short_name == filename) return ifMatch::MatchOne;
+        if (name_equal(short_name, filename)) return ifMatch::MatchOne;
         index++;
         return ifMatch::NotFound;
     }
@@ -378,15 +407,25 @@ protected:
     void init(size_t rootdir_start, size_t rootdir_size, size_t cache_size = 4) {
         rootdir_sec_start = rootdir_start;
         rootdir_sec_num = rootdir_size;
+
+        root_entry = DIR{};
+        root_entry._8_3FN.attribute.dir = 1;
+        root_entry._8_3FN.first_cluster_low = 0;
+
         ClusterView<DirResolv<T>>::init(cache_size);
     }
+
+    rtl::pair<u8 *, bool> cluster_ptr(u16 cluster, size_t offset) {
+        return ptr(cluster, offset);
+    }
+
+    void flush_clusters() { this->flush(); }
 
     rtl::pair<DIR*, DirResolvException> resolv_dir(String path) {
         path.get_word('\\');
         if (path.empty()) {
             LocalDebugInfo(kout << "Got!";)
-            auto [re, _] = dirptr(0u, 0u);
-            return {re, DirResolvException::NoException};
+            return {&root_entry, DirResolvException::NoException};
         }
 
         auto [entry, err] = find_dir_entry(0u, path.get_word('\\'));
@@ -461,7 +500,7 @@ public:
     unsigned create(String) override;
     unsigned delet(String) override;
     void *mmap(unsigned, void *) override;
-    ClusterInfo *info(unsigned, String) override;
+    rtl::array<Cluster::entry> list(unsigned) override;
     unsigned cmd(unsigned, String, void *argv, unsigned argc) override;
 private:
     void set_filesystem_name(char *name);

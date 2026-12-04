@@ -4,7 +4,6 @@
 #include <SrvDevMgr/SDM.hpp>
 extern "C" void ps2_handler();
 
-// 被打断现场的 eax / eip / cs，由 ps2_asm.asm 写入（调试用）
 extern "C" {
     unsigned ps2_saved_eax = 0;
     unsigned ps2_saved_eip = 0;

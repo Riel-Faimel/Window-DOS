@@ -33,10 +33,8 @@ class CDMHandle : public WinHandle {
 
 public:
     int read(void *buf, unsigned n);
-    int write(const void *buf, unsigned n);
+    int write(void *buf, unsigned n);
 };
-
-class Stream;
 
 class SDMHandle : public WinHandle {
     friend class WindowManager;

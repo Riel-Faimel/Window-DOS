@@ -33,6 +33,8 @@ struct FileInfo : DiskInfo {
 
     u32 xattr1;
     u32 xattr2;
+
+    u8 kind = 0;
 };
 
 #endif

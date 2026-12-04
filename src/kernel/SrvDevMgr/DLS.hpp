@@ -56,10 +56,7 @@ public:
      */
     unsigned create(CDMHandle *, String);
     unsigned del(CDMHandle *, String);
-    /**
-     * Info(Window, String path) for get info of a file or folder or device
-     */
-    Cluster::ClusterInfo *info(CDMHandle *, String);
+    rtl::array<Cluster::entry> list(CDMHandle *);
     unsigned cmd(CDMHandle *, unsigned, String, void *argv, unsigned argc);
     /**
      * mmap(Window, String) for map handling object to memory

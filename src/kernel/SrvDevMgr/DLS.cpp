@@ -35,6 +35,7 @@ unsigned DLS::open(CDMHandle *win, String file_path){
     }
 
     auto path_part = file_path.split(':');
+    if (path_part.size() < 2) return ClusterDeviceManagerDefination_OpenErrorCode_NoSuchDisk;
     for (auto [driver, id, letter] : space) {
         if (letter == path_part[0]) {
             auto handle = driver->open(path_part[1]);
@@ -81,10 +82,10 @@ unsigned DLS::del(CDMHandle *, String){
     return (unsigned)-1;
 }
 
-Cluster::ClusterInfo *DLS::info(CDMHandle *h, String s){
+rtl::array<Cluster::entry> DLS::list(CDMHandle *h){
     if (auto d = search_disk(h);d)
-    return d->info(h->clu_handle, s);
-    else return nullptr;
+    return d->list(h->clu_handle);
+    else return {};
 }
 
 unsigned DLS::cmd(CDMHandle *h, unsigned n, String s, void *argv, unsigned argc){
