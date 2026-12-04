@@ -1,23 +1,26 @@
-#include <global/macro.hpp>
 #include "syscall.hpp"
-#include <WM/wm.hpp>
-#include <SrvDevMgr/DLS.hpp>
 
 SYSCALL_ENTRY(renewDOSsyscall, 0x2f, renewDOS_entry, NativeEax)
 
 namespace {
 
 struct cluster_entry {
-    char name[40];
     unsigned size;
     unsigned kind;
+    unsigned name_len;
+    char name[];
+
+    char operator [] (unsigned i) const {
+        if (i >= name_len) return '\0';
+        return name[i];
+    }
 };
 
 }
 
 void renewDOSsyscall::handle(SyscallArgs &args) {
     switch (args.number) {
-    case 0x01: { // print
+    case syscall::re::print: {
         auto *str = reinterpret_cast<const char *>(args.arg0);
         if (!str) {
             args.error = true;
@@ -26,8 +29,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         LocalDebugInfo(kout << "[T" << (int)str[0] << "]";)
         kout << str;
     } break;
-
-    case 0x02: { // run thread
+    case syscall::re::run_thread: {
         args.ret = reinterpret_cast<size_t>(Multi_Channel_executor.run(
             reinterpret_cast<void (*)(size_t, void *)>(args.arg0),
             args.arg1,
@@ -36,8 +38,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
             args.arg3 ? args.arg3 : 1
         ));
     } break;
-
-    case 0x03: { // stream open
+    case syscall::re::stream_open: {
         auto *name = reinterpret_cast<const char *>(args.arg0);
         if (!sdm || !name) {
             args.error = true;
@@ -51,8 +52,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         }
         args.ret = reinterpret_cast<size_t>(win);
     } break;
-
-    case 0x04: { // stream read
+    case syscall::re::stream_read: {
         auto *win = reinterpret_cast<SDMHandle *>(args.arg0);
         auto *buf = reinterpret_cast<void *>(args.arg1);
         if (!win || !buf) {
@@ -62,8 +62,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         args.ret = sdm->read(*win, buf, static_cast<unsigned>(args.arg2));
         LocalDebugInfo(if (args.ret) kout << "[S" << (int)args.ret << "]";)
     } break;
-
-    case 0x05: {
+    case syscall::re::cluster_open: {
         auto *path = reinterpret_cast<const char *>(args.arg0);
         if (!driverletterspace || !path) {
             args.error = true;
@@ -77,8 +76,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         }
         args.ret = reinterpret_cast<size_t>(win);
     } break;
-
-    case 0x06: {
+    case syscall::re::cluster_read: {
         auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
         auto *buf = reinterpret_cast<void *>(args.arg1);
         if (!win || !buf || !driverletterspace) {
@@ -98,8 +96,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         }
         args.ret = got;
     } break;
-
-    case 0x07: { // sdm close
+    case syscall::re::stream_close: {
         auto *win = reinterpret_cast<SDMHandle *>(args.arg0);
         if (!win) {
             args.error = true;
@@ -108,8 +105,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         window_manager.close(win);
         args.ret = 0;
     } break;
-
-    case 0x08: { // clu close
+    case syscall::re::cluster_close: {
         auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
         if (!win) {
             args.error = true;
@@ -118,8 +114,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         window_manager.close(win);
         args.ret = 0;
     } break;
-
-    case 0x09: { // clu write
+    case syscall::re::cluster_write: {
         auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
         auto *buf = reinterpret_cast<void *>(args.arg1);
         if (!win || !buf || !driverletterspace) {
@@ -139,34 +134,37 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         }
         args.ret = put;
     } break;
-
-    case 0x0A: {
+    case syscall::re::cluster_list: {
         auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
-        auto *out = reinterpret_cast<cluster_entry *>(args.arg1);
-        const unsigned max = static_cast<unsigned>(args.arg2);
-        if (!win || !out || !max || !driverletterspace) {
+        auto *out = reinterpret_cast<char *>(args.arg1);
+        const unsigned bytes = static_cast<unsigned>(args.arg2);
+        if (!win || !out || !bytes || !driverletterspace) {
             args.error = true;
             break;
         }
 
         auto items = driverletterspace->list(win);
-        unsigned n = 0;
+        unsigned used = 0;
         for (auto &e : items) {
-            if (n == max) break;
+            const unsigned len = e.name.length();
+            const unsigned step = sizeof(cluster_entry) + ((len + 3u) & ~3u);
+            if (used + step > bytes) break;
 
-            unsigned i = 0;
-            for (; i + 1 < sizeof out[n].name && i < e.name.length(); ++i)
-                out[n].name[i] = e.name.c_str()[i];
-            out[n].name[i] = '\0';
-            out[n].size = static_cast<unsigned>(e.size);
-            out[n].kind = static_cast<unsigned>(e.kind);
-            ++n;
+            auto *rec = reinterpret_cast<cluster_entry *>(out + used);
+            rec->size = static_cast<unsigned>(e.size);
+            rec->kind = static_cast<unsigned>(e.kind);
+            rec->name_len = len;
+
+            char *name = out + used + sizeof(cluster_entry);
+            for (unsigned i = 0; i < len; ++i) name[i] = e.name.c_str()[i];
+            for (unsigned i = len; i < ((len + 3u) & ~3u); ++i) name[i] = 0;
+
+            used += step;
         }
         args.ret = items.size();
     } break;
-
-    default:
+    default: {
         args.error = true;
-        break;
+    } break;
     }
 }
