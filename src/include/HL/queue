@@ -1,0 +1,179 @@
+#ifndef __include_HL_queue
+#define __include_HL_queue
+
+#include <HL/bits/container>
+
+namespace rtl {
+
+// ===========================================================================
+// queue —— 分段连续块链表（FIFO）
+// ===========================================================================
+//
+// 一块里连续放 N 个元素，块与块之间用 next 串起来：
+//
+//   [head=1 tail=3] -> [head=0 tail=N] -> nullptr
+//    ^ m_front           ^ m_back
+//
+// push 只往 m_back 的 tail 写，pop 只从 m_front 的 head 读：块写满就挂一块新的，
+// 块读空就摘掉释放。所以既没有 array 的整体搬迁，也没有 list 的"每元素一个节点"。
+//
+// pop() 在空队列上是未定义行为（调试构建由 RTL_CHECK 断言），调用方先 empty()。
+template<typename T, size_t N = 16>
+class queue {
+    static_assert(N > 0, "queue block size must be greater than zero");
+
+    struct Block {
+        Block *next = nullptr;
+        size_t head = 0;   // 队头读下标
+        size_t tail = 0;   // 队尾写下标
+
+        alignas(T) unsigned char storage[sizeof(T) * N];
+
+        T *data() noexcept {
+            return bits::launder_at(reinterpret_cast<T *>(storage));
+        }
+        const T *data() const noexcept {
+            return bits::launder_at(reinterpret_cast<const T *>(storage));
+        }
+
+        size_t size() const noexcept { return tail - head; }
+        bool full() const noexcept { return tail == N; }
+    };
+
+    Block *m_front = nullptr;
+    Block *m_back = nullptr;
+    size_t m_size = 0;
+
+    static Block *make_block() {
+        return new Block;
+    }
+
+    // 队尾块写满（或还没有块）时挂一块新的
+    void ensure_back() {
+        if (m_back && !m_back->full()) return;
+        Block *block = make_block();
+        if (m_back) m_back->next = block;
+        else m_front = block;
+        m_back = block;
+    }
+
+    // m_front 上已经读空的块：摘链并释放
+    void drop_front() {
+        Block *dead = m_front;
+        m_front = dead->next;
+        if (!m_front) m_back = nullptr;
+        delete dead;
+    }
+
+public:
+    using value_type = T;
+
+    queue() = default;
+    ~queue() { clear(); }
+
+    queue(const queue &) = delete;
+    queue &operator = (const queue &) = delete;
+
+    queue(queue &&other) noexcept
+    : m_front{other.m_front}, m_back{other.m_back}, m_size{other.m_size} {
+        other.m_front = nullptr;
+        other.m_back = nullptr;
+        other.m_size = 0;
+    }
+
+    queue &operator = (queue &&other) noexcept {
+        if (this != &other) {
+            clear();
+            m_front = other.m_front;
+            m_back = other.m_back;
+            m_size = other.m_size;
+            other.m_front = nullptr;
+            other.m_back = nullptr;
+            other.m_size = 0;
+        }
+        return *this;
+    }
+
+    // --- 状态 ----------------------------------------------------------
+    size_t size() const { return m_size; }
+    size_t get_size() const { return m_size; }   // 和 array / list 保持同名
+    bool empty() const { return m_size == 0; }
+
+    // --- 入队 ----------------------------------------------------------
+    template<typename... Args>
+    T &emplace(Args &&...args) {
+        ensure_back();
+        T *slot = m_back->data() + m_back->tail;
+        bits::construct_at(slot, bits::fwd<Args>(args)...);
+        ++m_back->tail;
+        ++m_size;
+        return *slot;
+    }
+
+    void push(const T &obj) { emplace(obj); }
+    void push(T &&obj) { emplace(rtl::move(obj)); }
+
+    void append(const T &obj) { emplace(obj); }
+    void append(T &&obj) { emplace(rtl::move(obj)); }
+
+    // --- 出队 ----------------------------------------------------------
+    // 空队列上是未定义行为；调用方先 empty()
+    T pop() {
+        RTL_CHECK(!empty());
+        T *slot = m_front->data() + m_front->head;
+        T value = rtl::move(*slot);
+        bits::destroy_at(slot);
+        ++m_front->head;
+        --m_size;
+        if (m_front->head == m_front->tail) drop_front();
+        return value;
+    }
+
+    // --- 取首尾 --------------------------------------------------------
+    T &front() {
+        RTL_CHECK(!empty());
+        return m_front->data()[m_front->head];
+    }
+    const T &front() const {
+        RTL_CHECK(!empty());
+        return m_front->data()[m_front->head];
+    }
+    T &back() {
+        RTL_CHECK(!empty());
+        return m_back->data()[m_back->tail - 1];
+    }
+    const T &back() const {
+        RTL_CHECK(!empty());
+        return m_back->data()[m_back->tail - 1];
+    }
+
+    // --- 清空 ----------------------------------------------------------
+    void clear() {
+        Block *current = m_front;
+        while (current) {
+            Block *next = current->next;
+            T *base = current->data();
+            for (size_t i = current->head; i < current->tail; ++i) {
+                bits::destroy_at(base + i);
+            }
+            delete current;
+            current = next;
+        }
+        m_front = nullptr;
+        m_back = nullptr;
+        m_size = 0;
+    }
+
+    void swap(queue &other) noexcept {
+        Block *f = m_front; m_front = other.m_front; other.m_front = f;
+        Block *b = m_back;  m_back  = other.m_back;  other.m_back  = b;
+        size_t s = m_size;  m_size  = other.m_size;  other.m_size  = s;
+    }
+};
+
+template<typename T, size_t N>
+inline void swap(queue<T, N> &a, queue<T, N> &b) noexcept { a.swap(b); }
+
+} // namespace rtl
+
+#endif

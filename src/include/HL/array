@@ -1,0 +1,354 @@
+#ifndef __include_HL_array
+#define __include_HL_array
+
+#include <HL/bits/container>
+
+namespace rtl {
+
+// ===========================================================================
+// array —— 动态数组（size/capacity 语义）
+// ===========================================================================
+template<typename T>
+class array {
+public:
+    using value_type = T;
+
+    // -----------------------------------------------------------------------
+    // 迭代器：随机访问。Filter/CondiView 只要求 * / ++ / !=，
+    // 但既然是指针语义就一次给全，省得以后再改。
+    // -----------------------------------------------------------------------
+    class iterator {
+        T *p = nullptr;
+    public:
+        using value_type = T;
+        using difference_type = intptr_t;
+
+        iterator() = default;
+        explicit iterator(T *p_) : p{p_} {}
+
+        T &operator*() const { return *p; }
+        T *operator->() const { return p; }
+        T *base() const { return p; }
+
+        iterator &operator++() { ++p; return *this; }
+        iterator operator++(int) { iterator t{*this}; ++p; return t; }
+        iterator &operator--() { --p; return *this; }
+        iterator operator--(int) { iterator t{*this}; --p; return t; }
+        iterator &operator+=(difference_type n) { p += n; return *this; }
+        iterator &operator-=(difference_type n) { p -= n; return *this; }
+        iterator operator+(difference_type n) const { return iterator{p + n}; }
+        iterator operator-(difference_type n) const { return iterator{p - n}; }
+        difference_type operator-(const iterator &o) const { return p - o.p; }
+
+        friend bool operator==(const iterator &a, const iterator &b) { return a.p == b.p; }
+        friend bool operator!=(const iterator &a, const iterator &b) { return a.p != b.p; }
+        friend bool operator<(const iterator &a, const iterator &b) { return a.p < b.p; }
+        friend bool operator>(const iterator &a, const iterator &b) { return a.p > b.p; }
+        friend bool operator<=(const iterator &a, const iterator &b) { return a.p <= b.p; }
+        friend bool operator>=(const iterator &a, const iterator &b) { return a.p >= b.p; }
+    };
+
+    class const_iterator {
+        const T *p = nullptr;
+    public:
+        using value_type = T;
+        using difference_type = intptr_t;
+
+        const_iterator() = default;
+        explicit const_iterator(const T *p_) : p{p_} {}
+        const_iterator(const iterator &it) : p{it.base()} {}
+
+        const T &operator*() const { return *p; }
+        const T *operator->() const { return p; }
+        const T *base() const { return p; }
+
+        const_iterator &operator++() { ++p; return *this; }
+        const_iterator operator++(int) { const_iterator t{*this}; ++p; return t; }
+        const_iterator &operator--() { --p; return *this; }
+        const_iterator operator--(int) { const_iterator t{*this}; --p; return t; }
+        const_iterator &operator+=(difference_type n) { p += n; return *this; }
+        const_iterator &operator-=(difference_type n) { p -= n; return *this; }
+        const_iterator operator+(difference_type n) const { return const_iterator{p + n}; }
+        const_iterator operator-(difference_type n) const { return const_iterator{p - n}; }
+        difference_type operator-(const const_iterator &o) const { return p - o.p; }
+
+        friend bool operator==(const const_iterator &a, const const_iterator &b) { return a.p == b.p; }
+        friend bool operator!=(const const_iterator &a, const const_iterator &b) { return a.p != b.p; }
+        friend bool operator<(const const_iterator &a, const const_iterator &b) { return a.p < b.p; }
+        friend bool operator>(const const_iterator &a, const const_iterator &b) { return a.p > b.p; }
+        friend bool operator<=(const const_iterator &a, const const_iterator &b) { return a.p <= b.p; }
+        friend bool operator>=(const const_iterator &a, const const_iterator &b) { return a.p >= b.p; }
+    };
+
+protected:
+    T *m_ptr = nullptr;
+    size_t m_size = 0;
+    size_t m_capacity = 0;
+
+    // 增长策略：空表起步 4，之后翻倍（原版是 capacity*2，capacity 为 0 时
+    // 会算出 0 然后越界写 —— 这里给出下限并做溢出保护）
+    static size_t grown_capacity(size_t current, size_t need) {
+        size_t cap = current ? current : 4;
+        while (cap < need) {
+            const size_t doubled = cap * 2;
+            if (doubled <= cap) { cap = need; break; }
+            cap = doubled;
+        }
+        return cap;
+    }
+
+    // 把 m_size 个元素搬到 new_capacity 的新缓冲区并释放旧的
+    void reallocate(size_t new_capacity) {
+        T *fresh = new_capacity
+                 ? static_cast<T *>(::operator new(sizeof(T) * new_capacity))
+                 : nullptr;
+        size_t built = 0;
+        for (; built < m_size; ++built) {
+            bits::construct_at(fresh + built, rtl::move(m_ptr[built]));
+        }
+        for (size_t i = 0; i < built; ++i) bits::destroy_at(m_ptr + i);
+        if (m_ptr) ::operator delete(m_ptr);
+        m_ptr = fresh;
+        m_capacity = new_capacity;
+    }
+
+    void ensure(size_t need) {
+        if (need > m_capacity) reallocate(grown_capacity(m_capacity, need));
+    }
+
+    // 析构全部元素并释放缓冲区（size / capacity 归零）
+    void release() {
+        if (m_ptr) {
+            for (size_t i = 0; i < m_size; ++i) bits::destroy_at(m_ptr + i);
+            ::operator delete(m_ptr);
+        }
+        m_ptr = nullptr;
+        m_size = 0;
+        m_capacity = 0;
+    }
+
+    template<typename... Args>
+    T &emplace_at(size_t index, Args &&...args) {
+        bits::construct_at(m_ptr + index, bits::fwd<Args>(args)...);
+        return m_ptr[index];
+    }
+
+public:
+    // --- 构造 / 析构 / 拷贝 / 移动 -------------------------------------
+    array() = default;
+
+    // 原版语义：参数是**容量**（不是 size）。保留这个含义，
+    // 因为 `rtl::array<char> hex_string(2)` 这类调用已经这么用了。
+    array(size_t capacity_) {
+        reserve(capacity_);
+    }
+
+    // 要 n 个"活的"元素用这个
+    array(size_t n, const T &value) {
+        reserve(n);
+        for (size_t i = 0; i < n; ++i) append(value);
+    }
+
+    array(const array &other) {
+        reserve(other.m_size);
+        for (size_t i = 0; i < other.m_size; ++i) append(other.m_ptr[i]);
+    }
+
+    array(array &&other) noexcept
+    : m_ptr{other.m_ptr}, m_size{other.m_size}, m_capacity{other.m_capacity} {
+        other.m_ptr = nullptr;
+        other.m_size = 0;
+        other.m_capacity = 0;
+    }
+
+    ~array() { release(); }
+
+    array &operator=(const array &other) {
+        if (this != &other) {
+            array tmp{other};
+            swap(tmp);
+        }
+        return *this;
+    }
+
+    array &operator=(array &&other) noexcept {
+        if (this != &other) {
+            release();
+            m_ptr = other.m_ptr;
+            m_size = other.m_size;
+            m_capacity = other.m_capacity;
+            other.m_ptr = nullptr;
+            other.m_size = 0;
+            other.m_capacity = 0;
+        }
+        return *this;
+    }
+
+    // --- 容量 / 状态 ---------------------------------------------------
+    size_t size() const { return m_size; }
+    size_t get_size() const { return m_size; }        // 原版名字
+    size_t capacity() const { return m_capacity; }
+    bool empty() const { return m_size == 0; }
+
+    T *data() { return m_ptr; }
+    const T *data() const { return m_ptr; }
+    T *get_ptr() { return m_ptr; }                    // 原版名字
+    const T *get_ptr() const { return m_ptr; }
+
+    void reserve(size_t new_capacity) {
+        if (new_capacity > m_capacity) reallocate(new_capacity);
+    }
+
+    void resize(size_t n) {
+        if (n < m_size) {
+            for (size_t i = n; i < m_size; ++i) bits::destroy_at(m_ptr + i);
+            m_size = n;
+        } else if (n > m_size) {
+            ensure(n);
+            for (; m_size < n; ++m_size) bits::construct_at(m_ptr + m_size);
+        }
+    }
+
+    void resize(size_t n, const T &value) {
+        if (n < m_size) {
+            for (size_t i = n; i < m_size; ++i) bits::destroy_at(m_ptr + i);
+            m_size = n;
+        } else {
+            ensure(n);
+            for (; m_size < n; ++m_size) bits::construct_at(m_ptr + m_size, value);
+        }
+    }
+
+    void shrink_to_fit() {
+        if (m_capacity > m_size) reallocate(m_size);
+    }
+
+    // 原版 clean() 只置空指针，之后 append 会写空指针 —— 这里是真的清空
+    void clear() {
+        for (size_t i = 0; i < m_size; ++i) bits::destroy_at(m_ptr + i);
+        m_size = 0;
+    }
+    void clean() {
+        release();
+    }
+
+    void swap(array &other) noexcept {
+        T *p = m_ptr; m_ptr = other.m_ptr; other.m_ptr = p;
+        size_t s = m_size; m_size = other.m_size; other.m_size = s;
+        size_t c = m_capacity; m_capacity = other.m_capacity; other.m_capacity = c;
+    }
+
+    // --- 元素访问 ------------------------------------------------------
+    T &operator[](size_t index) {
+        RTL_CHECK(index < m_size);
+        return m_ptr[index];
+    }
+    const T &operator[](size_t index) const {
+        RTL_CHECK(index < m_size);
+        return m_ptr[index];
+    }
+    T &at(size_t index) {
+        RTL_CHECK(index < m_size);
+        return m_ptr[index];
+    }
+    const T &at(size_t index) const {
+        RTL_CHECK(index < m_size);
+        return m_ptr[index];
+    }
+    T &front() { RTL_CHECK(m_size); return m_ptr[0]; }
+    const T &front() const { RTL_CHECK(m_size); return m_ptr[0]; }
+    T &back() { RTL_CHECK(m_size); return m_ptr[m_size - 1]; }
+    const T &back() const { RTL_CHECK(m_size); return m_ptr[m_size - 1]; }
+
+    // --- 追加 / 插入 / 删除 --------------------------------------------
+    void append(const T &obj) { emplace_back(obj); }
+    void append(T &&obj) { emplace_back(rtl::move(obj)); }
+    void push_back(const T &obj) { emplace_back(obj); }
+    void push_back(T &&obj) { emplace_back(rtl::move(obj)); }
+
+    template<typename... Args>
+    T &emplace_back(Args &&...args) {
+        ensure(m_size + 1);
+        T &slot = emplace_at(m_size, bits::fwd<Args>(args)...);
+        ++m_size;
+        return slot;
+    }
+
+    void pop_back() {
+        if (m_size) {
+            --m_size;
+            bits::destroy_at(m_ptr + m_size);
+        }
+    }
+
+    void insert(size_t index, const T &obj) {
+        if (index > m_size) { RTL_CHECK(index <= m_size); return; }
+        ensure(m_size + 1);
+        for (size_t i = m_size; i > index; --i) {
+            bits::construct_at(m_ptr + i, rtl::move(m_ptr[i - 1]));
+            bits::destroy_at(m_ptr + i - 1);
+        }
+        bits::construct_at(m_ptr + index, obj);
+        ++m_size;
+    }
+
+    void insert(size_t index, T &&obj) {
+        if (index > m_size) { RTL_CHECK(index <= m_size); return; }
+        ensure(m_size + 1);
+        for (size_t i = m_size; i > index; --i) {
+            bits::construct_at(m_ptr + i, rtl::move(m_ptr[i - 1]));
+            bits::destroy_at(m_ptr + i - 1);
+        }
+        bits::construct_at(m_ptr + index, rtl::move(obj));
+        ++m_size;
+    }
+
+    // 原版语义：删掉 index 处一个元素，后面的整体前移
+    void remove(size_t index) {
+        if (index >= m_size) { RTL_CHECK(index < m_size); return; }
+        for (size_t i = index; i + 1 < m_size; ++i) {
+            m_ptr[i] = rtl::move(m_ptr[i + 1]);
+        }
+        --m_size;
+        bits::destroy_at(m_ptr + m_size);
+    }
+
+    // 原版是"删全部匹配项"，但有跳过元素的 bug；这里修好并返回删除个数
+    size_t remove(const T &obj) {
+        size_t removed = 0;
+        for (size_t i = 0; i < m_size;) {
+            if (m_ptr[i] == obj) {
+                for (size_t j = i; j + 1 < m_size; ++j) {
+                    m_ptr[j] = rtl::move(m_ptr[j + 1]);
+                }
+                --m_size;
+                bits::destroy_at(m_ptr + m_size);
+                ++removed;
+            } else {
+                ++i;
+            }
+        }
+        return removed;
+    }
+
+    bool erase(size_t index) {
+        if (index >= m_size) return false;
+        remove(index);
+        return true;
+    }
+
+    // --- 迭代 ----------------------------------------------------------
+    iterator begin() { return iterator{m_ptr}; }
+    iterator end() { return iterator{m_ptr + m_size}; }
+    const_iterator begin() const { return const_iterator{m_ptr}; }
+    const_iterator end() const { return const_iterator{m_ptr + m_size}; }
+    const_iterator cbegin() const { return const_iterator{m_ptr}; }
+    const_iterator cend() const { return const_iterator{m_ptr + m_size}; }
+};
+
+template<typename T>
+inline void swap(array<T> &a, array<T> &b) noexcept { a.swap(b); }
+
+} // namespace rtl
+
+#endif

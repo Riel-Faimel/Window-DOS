@@ -1,0 +1,59 @@
+#ifndef __include_HL_bits_container
+#define __include_HL_bits_container
+
+#include <HL/utility>       // rtl::move / remove_reference / bits::*
+#include <global/type.hpp>  // size_t / intptr_t
+#include <global/new.hpp>   // ::operator new / delete + 定位 new
+
+#ifndef RTL_CHECK
+#  ifdef KASSERT
+#    define RTL_CHECK(cond) KASSERT(cond)
+#  else
+#    define RTL_CHECK(cond) ((void)0)
+#  endif
+#endif
+
+namespace rtl {
+
+namespace bits {
+
+// 标准语义的完美转发。
+// 注意不要在这里复用 bits::forward：它那两个重载在"显式指定模板实参"时
+// 的折叠规则不直观，而 construct_at 需要 std::forward 那样明确的语义。
+template<typename T>
+constexpr T &&fwd(remove_reference_t<T> &t) noexcept {
+    return static_cast<T &&>(t);
+}
+template<typename T>
+constexpr T &&fwd(remove_reference_t<T> &&t) noexcept {
+    return static_cast<T &&>(t);
+}
+
+// 在裸内存上构造 / 就地析构（等价于 std::construct_at / destroy_at，
+// 但 <memory> 在本工具链里不存在）
+template<typename T, typename... Args>
+inline void construct_at(T *p, Args &&...args) {
+    ::new (static_cast<void *>(p)) T(bits::fwd<Args>(args)...);
+}
+template<typename T>
+inline void destroy_at(T *p) noexcept {
+    p->~T();
+}
+
+// 定位 new 之后再取回对象指针，严格来说要 launder 一下（const/引用成员、
+// 或同一块存储被复用成别的对象时，标准要求它）。GCC 7+ 有内建，没有就退化成
+// 普通 reinterpret_cast（本项目的用法下两者等价）。
+template<typename T>
+inline T *launder_at(T *p) noexcept {
+#if defined(__GNUC__) && __GNUC__ >= 7
+    return __builtin_launder(p);
+#else
+    return p;
+#endif
+}
+
+} // namespace bits
+
+} // namespace rtl
+
+#endif

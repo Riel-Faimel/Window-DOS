@@ -3,9 +3,6 @@
 
 #include <interface/wm/wh.hpp>
 
-class ThreadHandle : public WinHandle {
-};
-
 namespace thread {
 
 [[noreturn]] void exit();

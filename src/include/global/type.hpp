@@ -27,7 +27,7 @@ using size_t = unsigned;
 using uintptr_t = unsigned long;
 using intptr_t = long;
 
-#include <lib/compare>
+#include <compare>
 
 struct u64 {
     u32 high;

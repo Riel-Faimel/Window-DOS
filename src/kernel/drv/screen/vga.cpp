@@ -8,7 +8,7 @@
 #define NewlineWithCarriage true
 #define BackWithSpace true
 
-#include <lib32>
+#include <bytes>
 
 #define LINE_SIZE 80
 #define LINE_NUM 25

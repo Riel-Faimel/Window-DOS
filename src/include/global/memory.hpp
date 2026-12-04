@@ -1,7 +1,7 @@
 #pragma once
 
 #include "type.hpp"
-#include <lib/compare>
+#include <compare>
 
 class ImageMemoryManager;
 class MemoryManager;

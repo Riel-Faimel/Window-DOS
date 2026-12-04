@@ -1,13 +1,13 @@
-#ifndef __include_interface_wh_hpp
-#define __include_interface_wh_hpp
+#ifndef __include_interface_wm_wh_hpp
+#define __include_interface_wm_wh_hpp
 
 #include <global/type.hpp>
+#include <HL/queue>
 
 class WinHandle {
-    friend class WindowManager;
     void *id_ = nullptr;
-
 protected:
+    friend class WindowManager;
     WinHandle();
     virtual ~WinHandle();
 
@@ -41,13 +41,18 @@ class Stream;
 class SDMHandle : public WinHandle {
     friend class WindowManager;
     friend class StreamDeviceManager;
+    
     unsigned stm_id;
+    unsigned stm_handle;
 
     SDMHandle() = default;
     ~SDMHandle() override = default;
 
 public:
     int read(void *buf, unsigned n);
+};
+
+class ThreadHandle : public WinHandle {
 };
 
 

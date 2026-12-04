@@ -38,8 +38,7 @@ SDMHandle *WindowManager::sdm_open(String name) {
     if (!sdm) return nullptr;
 
     auto *h = new SDMHandle{};
-    sdm->open(*h, name);
-    if (!h->stm_id) {
+    if (!sdm->open(*h, name)) {
         delete h;
         return nullptr;
     }
@@ -50,6 +49,8 @@ SDMHandle *WindowManager::sdm_open(String name) {
 
 void WindowManager::close(SDMHandle *h) {
     if (!h) return;
+
+    if (sdm) sdm->close(*h);
 
     void *id = h->id_;
     h->id_ = nullptr;

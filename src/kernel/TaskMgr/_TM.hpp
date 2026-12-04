@@ -2,7 +2,7 @@
 #define LocalDebug
 #include <global/macro.hpp>
 #include <stdio>
-#include <lib32>
+#include <bytes>
 #include "exec_form/exCOM.hpp"
 #include <SrvDevMgr/sdef.hpp>
 #include <SrvDevMgr/DLS.hpp>

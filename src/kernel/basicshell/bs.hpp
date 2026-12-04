@@ -3,7 +3,7 @@
 
 #include <global/type.hpp>
 #include <interface/wm/wh.hpp>
-#include <lib/string>
+#include <string>
 #include <HL/container>
 
 #include <interface/svm/op.hpp>

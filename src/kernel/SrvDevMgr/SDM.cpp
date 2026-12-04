@@ -26,32 +26,40 @@ void StreamDeviceManager::regist(Stream *stream, String name) {
     space.append(Entry{stream, id, stored});
 }
 
-void StreamDeviceManager::open(SDMHandle &win, String name) {
+bool StreamDeviceManager::open(SDMHandle &win, String name) {
     const String device = device_name(name);
-    if (device.empty()) return;
+    if (device.empty()) return false;
 
     for (auto &e : space) {
-        if (device_name(e.name) == device) {
-            win.stm_id = e.id;
-            return;
+        if (device_name(e.name) != device) continue;
+
+        const unsigned handle = e.stream->open(name);
+        if (!handle) return false;      // Stream 拒绝了
+
+        win.stm_id = e.id;
+        win.stm_handle = handle;
+        return true;
+    }
+    return false;
+}
+
+void StreamDeviceManager::close(SDMHandle &win) {
+    if (!win.stm_handle) return;
+
+    for (auto &e : space) {
+        if (e.id == win.stm_id) {
+            e.stream->close(win.stm_handle);
+            break;
         }
     }
+    win.stm_handle = 0;
 }
 
 unsigned StreamDeviceManager::read(SDMHandle &win, void *buf, unsigned n) {
-    Stream *stream = nullptr;
+    if (!buf || n == 0 || !win.stm_handle) return 0;
+
     for (auto &e : space) {
-        if (e.id == win.stm_id) stream = e.stream;
+        if (e.id == win.stm_id) return e.stream->get(buf, win.stm_handle, n);
     }
-    if (!stream) return 0;
-    
-    auto *out = static_cast<u8 *>(buf);
-    unsigned got = 0;
-    while (got < n) {
-        u8 b = 0;
-        (*stream) >> b;
-        if (b == 0) break;
-        out[got++] = b;
-    }
-    return got;
+    return 0;
 }

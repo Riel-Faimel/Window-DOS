@@ -97,18 +97,18 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
         u8 data = drv.buffer.front();
 
         if (skip) {
-            drv.buffer.pop(data);
+            (void)drv.buffer.pop();
             skip--;
             continue;
         }
         if (data == 0xE1) {
-            drv.buffer.pop(data);
+            (void)drv.buffer.pop();
             skip = 5;
             extended = false;
             continue;
         }
         if (data == 0xE0) {
-            drv.buffer.pop(data);
+            (void)drv.buffer.pop();
             extended = true;
             continue;
         }
@@ -119,12 +119,12 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
         if (extended) {
             switch (code) {
             case 0x1D:
-                drv.buffer.pop(data);
+                (void)drv.buffer.pop();
                 extended = false;
                 ctrl = !released;
                 continue;
             case 0x38:
-                drv.buffer.pop(data);
+                (void)drv.buffer.pop();
                 extended = false;
                 alt = !released;
                 continue;
@@ -132,21 +132,21 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
                 break;
             }
             if (released) {
-                drv.buffer.pop(data);
+                (void)drv.buffer.pop();
                 extended = false;
                 continue;
             }
 
             const ps2_seq &seq = ps2_ext_seq[code];
             if (!seq.data || seq.len == 0) {
-                drv.buffer.pop(data);
+                (void)drv.buffer.pop();
                 extended = false;
                 continue;
             }
             if (count + seq.len > num)
                 break;
 
-            drv.buffer.pop(data);
+            (void)drv.buffer.pop();
             extended = false;
             for (unsigned i = 0; i < seq.len; i++)
                 out[count++] = seq.data[i];
@@ -155,23 +155,23 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
 
         switch (code) {
         case 0x2A:
-            drv.buffer.pop(data);
+            (void)drv.buffer.pop();
             left_shift = !released;
             continue;
         case 0x36:
-            drv.buffer.pop(data);
+            (void)drv.buffer.pop();
             right_shift = !released;
             continue;
         case 0x1D:
-            drv.buffer.pop(data);
+            (void)drv.buffer.pop();
             ctrl = !released;
             continue;
         case 0x38:
-            drv.buffer.pop(data);
+            (void)drv.buffer.pop();
             alt = !released;
             continue;
         case 0x3A:
-            drv.buffer.pop(data);
+            (void)drv.buffer.pop();
             if (!released) caps = !caps;
             continue;
         default:
@@ -179,7 +179,7 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
         }
 
         if (released) {
-            drv.buffer.pop(data);
+            (void)drv.buffer.pop();
             continue;
         }
 
@@ -187,7 +187,7 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
         char ch = shift ? shift_code2ascii[code] : 0;
         if (!ch) ch = code2ascii[code];
         if (!ch) {
-            drv.buffer.pop(data);
+            (void)drv.buffer.pop();
             continue;
         }
 
@@ -200,14 +200,14 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
             else if (ch >= 'A' && ch <= 'Z') ch = ch - 'A' + 1;
         }
         if (alt) {
-            drv.buffer.pop(data);
+            (void)drv.buffer.pop();
             continue;
         }
 
         if (count + 1 > num)
             break;
 
-        drv.buffer.pop(data);
+        (void)drv.buffer.pop();
         out[count++] = ch;
     }
     return count;

@@ -2,7 +2,7 @@
 #define __lib_cppstdlib_string
 
 #include <HL/container>
-#include <lib/compare>
+#include <compare>
 
 class String{
     char *data;

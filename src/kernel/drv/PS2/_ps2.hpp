@@ -35,41 +35,82 @@ public:
         if (!buf) return 0;
         auto out = static_cast<u8 *>(buf);
         unsigned count = 0;
-        u8 data;
-        while (count < num && drv.mouse_buffer.pop(data))
-            out[count++] = data;
+        while (count < num && !drv.mouse_buffer.empty())
+            out[count++] = drv.mouse_buffer.pop();
         return count;
     }
     unsigned give(void *, unsigned, unsigned) override { return 0; }
 };
 
 /**
- * 键盘的流服务对象：只引用 PS2_KB，不把驱动细节暴露给使用者。
+ * 键盘的流服务对象：只引用 PS2_KB。
  *
- * 内部按块预取：方向键在驱动里是多字节 ESC 序列，逐字节 take 会让驱动的
- * "序列放不下"分支原地打转；这里一次取满一小块，再逐字节吐出去。
+ * 每个打开者有自己的缓冲（open 返回的 handle 就是下标 + 1），驱动里现成的
+ * 字节通过 refill() 一次分发到所有打开者的缓冲；get 只从自己那个缓冲取，
+ * 所以多个打开者各读各的，互不抢字节。
  */
 class KBStream : public Stream {
-    PS2_KB &kb;
-    u8 buf[8];
-    unsigned n = 0;
-    unsigned pos = 0;
-public:
-    explicit KBStream(PS2_KB &kb_): kb{kb_} {}
+    static constexpr unsigned slot_cap = 256;
 
-    Stream &operator << (u8) override { return *this; }    // 键盘只读
-    Stream &operator >> (u8 &b) override {
-        if (pos >= n) {
-            n = kb.take(buf, 0, sizeof buf);
-            pos = 0;
-            if (n == 0) { b = 0; return *this; }
+    struct Slot {
+        rtl::queue<u8> q;
+        bool used = false;
+    };
+
+    PS2_KB &kb;
+    rtl::array<Slot> slots;
+
+    // 把驱动里现成的字节拉一批，广播到所有打开者的缓冲
+    void refill() {
+        u8 tmp[8];
+        const unsigned got = kb.take(tmp, 0, sizeof tmp);
+        for (unsigned i = 0; i < got; ++i) {
+            for (auto &s : slots) {
+                if (s.used && s.q.size() < slot_cap) s.q.push(tmp[i]);
+            }
         }
-        b = buf[pos++];
-        return *this;
     }
 
-    void send() override {}
-    void get() override {}
+public:
+    explicit KBStream(PS2_KB &kb_): kb{kb_}, slots{} {}
+
+    unsigned open(String) override {
+        for (unsigned i = 0; i < slots.size(); ++i) {
+            if (!slots[i].used) {
+                slots[i].used = true;
+                slots[i].q.clear();
+                return i + 1;
+            }
+        }
+        slots.append(Slot{});
+        slots.back().used = true;
+        return slots.size();
+    }
+
+    unsigned close(unsigned handle) override {
+        if (handle == 0 || handle > slots.size()) return ~0u;
+        Slot &s = slots[handle - 1];
+        s.used = false;
+        s.q.clear();
+        return 0;
+    }
+
+    void send(void *, unsigned, unsigned) override {}   // 键盘只读
+
+    unsigned get(void *buf, unsigned handle, unsigned num) override {
+        if (!buf || num == 0 || handle == 0 || handle > slots.size()) return 0;
+
+        Slot &s = slots[handle - 1];
+        if (!s.used) return 0;
+
+        refill();
+
+        auto *out = static_cast<u8 *>(buf);
+        unsigned got = 0;
+        while (got < num && !s.q.empty()) out[got++] = s.q.pop();
+        return got;
+    }
+
     void control() override {}
     void status() override {}
 };

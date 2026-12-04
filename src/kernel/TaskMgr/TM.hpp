@@ -10,7 +10,7 @@
 #include <interface/exec/PCB.hpp>
 #include <interface/wm/wh.hpp>
 #include <HL/container>
-#include <lib/string>
+#include <string>
 #include <multiCE/Multi-Channel_exec.hpp>
 
 enum class FexecExceptionCode : u8 {

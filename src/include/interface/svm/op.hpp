@@ -1,6 +1,6 @@
 #pragma once
 #include <global/type.hpp>
-#include <lib/string>
+#include <string>
 #include <HL/container>
 
 namespace svm {

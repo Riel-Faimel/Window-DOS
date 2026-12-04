@@ -1,9 +1,9 @@
 #pragma GCC optimize("O3")
 
-#include <lib/string>
-#include <lib/rustlib>
 #include <global/type.hpp>
 #include <HL/utility>
+#include <string>
+#include <bytes>
 
 
 String::String(unsigned n) noexcept {

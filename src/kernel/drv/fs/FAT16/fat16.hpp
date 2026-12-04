@@ -1,7 +1,7 @@
 #include "fat_struc.hpp"
-#include <lib/string>
+#include <string>
 #include <global/new.hpp>
-#include <lib/utility>
+#include <utility>
 #include <interface/hardev/drvhead.hpp>
 #include <interface/knlobj/knlobj.hpp>
 #include <interface/knlobj/converter.hpp>
