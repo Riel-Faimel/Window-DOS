@@ -6,6 +6,7 @@ extern "C" {
 #define ArchitectureDetail
 
 // kernel modes
+#include <global/init.hpp>
 #include <global/macro.hpp>
 #include <startinfo>
 #include <arch/cpu.hpp>
@@ -22,7 +23,3 @@ extern "C" {
 #include <basicshell/bs.hpp>
 #include <WM/wm.hpp>
 #include <thread>
-#include <drv/screen/screen_srv.hpp>
-#ifdef COMDebug
-#include <drv/com/com.hpp>
-#endif
