@@ -1,5 +1,5 @@
-#ifndef __kernel_multiCE_sche_context_hpp
-#define __kernel_multiCE_sche_context_hpp
+#ifndef __include_interface_exec_context_hpp
+#define __include_interface_exec_context_hpp
 
 struct TCB;
 

@@ -2,10 +2,10 @@
 
 using namespace pds;
 
-PeripheralDeviceSpace *pdevspace;
+PeripheralDeviceSpace pdevspace;
 
 PeripheralDeviceSpace::PeripheralDeviceSpace():
-busspace{}, storage{}, bc{} { pdevspace = this; }
+busspace{}, storage{}, bc{} {}
 
 // alloc BusIndex、append into busspace，then probe.
 Enumerator::EnumerIndex PeripheralDeviceSpace::append(Enumerator *enumer) {

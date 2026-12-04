@@ -1,8 +1,9 @@
 #pragma GCC optimize("Os")
 #include "_id.hpp"
+#include <global/init.hpp>
 #include <HL/container>
 
-InterruptDistributor interrupt_distributor;
+InitPriority(init_order::interrupt) InterruptDistributor interrupt_distributor;
 
 u8 InterruptDistributor::PIC::read(u16 port) {
     u8 value;

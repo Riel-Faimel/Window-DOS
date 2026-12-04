@@ -480,7 +480,7 @@ void SATA_control::work() {
         }
 
         info->device = id;
-        kom->append(new SATA{*info, *this, DeviceIndex{id}});
+        krnlobjmgr.append(new SATA{*info, *this, DeviceIndex{id}});
 
         LocalDebugInfo(
         kout << "[AHCI] +disk p" << id

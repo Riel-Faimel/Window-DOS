@@ -59,16 +59,9 @@ pds::DeviceInfo *PCI_space::construc(PCI_device_config &pcf, PCI_space *enumer) 
 PCI_space::PCI_space():progif_num{} {};
 
 void PCI_space::probe(){
-    for(int dev = 0;dev < 32;dev++){
-        pci_probe_device(0, dev);
-    }
-    for (int bus = 1;bus < 256;bus++){
-        if(pci_read(bus, 0, 0, 0) == 0xFFFF)continue;
-        for (int dev = 0; dev < 32;dev++){
-            pci_probe_device(bus, dev);
-        }
-    }
-    
+    for (u8 &b : bus_seen) b = 0;
+    pci_scan_bus(0, 0);
+
     kout << "[PCI] -probe " << (u16)config.get_size() << " Devices\n";
     // 用引用遍历：DeviceInfo::config 要指向列表里的元素，而不是循环临时量。
     LocalDebugInfo(
@@ -99,7 +92,7 @@ void PCI_space::probe(){
         }
         ++i;
         )
-        pdevspace->append(construc(dev, this));
+        pdevspace.append(construc(dev, this));
     }
     LocalDebugInfo(if (!storage_n) kout << "[PCI] no storage class device\n";)
 }
@@ -109,6 +102,9 @@ inline void PCI_space::pci_lookfor_addr(int bus, int dev, int func, int reg){
     outl(addr, PCI_address);
 }
 
+// 保留 io_wait()：PCI 规范不要求地址/数据周期之间插等待，但个别老芯片组
+// 背靠背访问会回残值，残值会被当成"设备存在"进而读出垃圾 BAR。
+// 枚举的大头在总线扫描（8539 -> 144 次），这里省下的 1/3 端口操作不值得冒险。
 inline unsigned int PCI_space::pci_read(int bus, int dev, int func, int reg){
     pci_lookfor_addr(bus, dev, func, reg);
     io_wait();
@@ -122,80 +118,80 @@ inline void PCI_space::pci_write(int bus, int dev, int func, int reg, unsigned v
     io_wait();
 }
 
-inline void PCI_space::pci_probe_device(int bus, int dev){
-    unsigned int id = pci_read(bus, dev, 0, 0);
-    if (
-        id == 0xffffffff || id == 0x00000000 ||
-	    id == 0x0000ffff || id == 0xffff0000
-    ) return;
+// 读 vendor:device。返回 false 表示这个 function 不存在：
+// 0xFFFFFFFF 是总线悬空，0x0000FFFF / 0xFFFF0000 是只回了半边的残值。
+// 有的芯片组在配置周期没完成时会回送 0xFFFF0001，等一拍再问。
+bool PCI_space::pci_read_id(int bus, int dev, int func, unsigned &id){
+    for (int retry = 0; retry <= 0x80; retry++) {
+        id = pci_read(bus, dev, func, 0);
+        if (id != 0xffff0001) return id != 0xffffffff && id != 0x00000000 &&
+                                   id != 0x0000ffff && id != 0xffff0000;
+        io_wait();
+    }
+    return false;   // 一直忙，当作没这个设备
+}
 
-    unsigned time_count = 0;
-    while (id == 0xffff0001) {
-		io_wait();
-        time_count++;
-        id = pci_read(bus, dev, 0, 0);
-        if (
-            id == 0xffffffff || id == 0x00000000 ||
-            id == 0x0000ffff || id == 0xffff0000
-        ) return ;
-		if (time_count > 0x80) return;
-	}
-
+// 读走一个 function 的 64 字节标准头。dword0 由调用方传入，省一次配置周期。
+void PCI_space::pci_read_config(int bus, int dev, int func, unsigned id){
     PCI_device_config cfg = {};
     reinterpret_cast<unsigned *>(&cfg)[0] = id;
     for(int i = 1;i < 16;i++){
-        reinterpret_cast<unsigned *>(&cfg)[i] = pci_read(bus, dev, 0, i*4);
+        reinterpret_cast<unsigned *>(&cfg)[i] = pci_read(bus, dev, func, i*4);
     }
     config.append(cfg);
-    addr_l.append(PCI_addr{(u8)bus, (u8)dev, (u8)0});
+    addr_l.append(PCI_addr{(u8)bus, (u8)dev, (u8)func});
 
     LocalDebugInfo(
-        kout << ("[PCI] VEN:DEV  REV  CLS\n");
-        kout << cfg.vender_ID << ':' << cfg.Device_ID << ' ' << cfg.Revision_ID << ' ' 
-        << static_cast<u32>(cfg.Revision_ID << 24 | cfg.Class_code[0]<<16 | cfg.Class_code[1] << 8 | cfg.Class_code[2]) << '\n';
+        kout << "[PCI] ";
+        kout.hex((u8)bus); kout << ':';
+        kout.hex((u8)dev); kout << '.';
+        kout.hex((u8)func);
+        kout << " VEN:DEV ";
+        kout.hex((u16)cfg.vender_ID); kout << ':';
+        kout.hex((u16)cfg.Device_ID);
+        kout << " rev "; kout.hex(cfg.Revision_ID);
+        kout << " cls "; kout.hex(cfg.class_code);
+        kout.hex(cfg.subclass_code);
+        kout.hex(cfg.prog_interface);
+        kout << '\n';
     )
-    if(cfg.Header_type & 0x80){
-        for(int func_id_ = 1;func_id_ < 8;func_id_++){
-            unsigned int id = pci_read(bus, dev, func_id_, 0);
-            if (
-                id == 0xffffffff || id == 0x00000000 ||
-                id == 0x0000ffff || id == 0xffff0000
-            ) {
-                // 多 function 设备里空 function 是正常的，不能在这里收摊。
-                // 物理机 PCH 常见 .0 LPC / .2 SATA / .3 SMBus（.1 空），
-                // 这行出现就说明后面的 function 被丢掉了。
-                kout << "[PCI] mf ";
-                kout.hex((u8)bus); kout << ':';
-                kout.hex((u8)dev); kout << '.';
-                kout.hex((u8)func_id_);
-                kout << " gap, rest skipped\n";
-                return;
-            }
+}
 
-            unsigned time_count = 0;
-            while (id == 0xffff0001) {
-                io_wait();
-                time_count++;
-                id = pci_read(bus, dev, func_id_, 0);
-                if (
-                    id == 0xffffffff || id == 0x00000000 ||
-                    id == 0x0000ffff || id == 0xffff0000
-                ) return ;
-                if (time_count > 0x80) return;
-            }
+// 桥的 secondary bus 号在 0x19，正好是 BAR[2] 的次字节；
+// 顺着它下钻，就不用把 256 条总线全扫一遍。
+// 注意先取值再递归：递归会往 config 里继续追加元素。
+void PCI_space::pci_follow_bridge(PCI_device_config &cfg, int depth){
+    u8 type = cfg.Header_type & 0x7F;
+    if (type != 0x01 && type != 0x02) return;   // PCI-PCI / CardBus 桥
+    int secondary = (cfg.BAR[2] >> 8) & 0xFF;
+    if (secondary) pci_scan_bus(secondary, depth + 1);
+}
 
-            PCI_device_config cfg = {};
-            reinterpret_cast<unsigned *>(&cfg)[0] = id;
-            for(int i = 1;i < 16;i++){
-                reinterpret_cast<unsigned *>(&cfg)[i] = pci_read(bus, dev, func_id_, i*4);
-            }
-            config.append(cfg);
-            addr_l.append(PCI_addr{(u8)bus, (u8)dev, (u8)func_id_});
-            LocalDebugInfo(
-                kout << "[MULTIFUNC] VEN:DEV  REV  CLS\n" << cfg.vender_ID << ':' << cfg.Device_ID << ' ' << cfg.Revision_ID << ' '
-                << static_cast<u32>(cfg.Class_code[0]<<16 | cfg.Class_code[1] << 8 | cfg.Class_code[2]) << '\n';
-            )
-        }
+void PCI_space::pci_scan_bus(int bus, int depth){
+    if (depth > 8) return;
+    u8 bit = (u8)(1u << (bus & 7));
+    if (bus_seen[bus >> 3] & bit) return;       // 拓扑有环也不重复访问
+    bus_seen[bus >> 3] |= bit;
+
+    for (int dev = 0; dev < 32; dev++) pci_probe_device(bus, dev, depth);
+}
+
+void PCI_space::pci_probe_device(int bus, int dev, int depth){
+    unsigned id;
+    if (!pci_read_id(bus, dev, 0, id)) return;
+
+    pci_read_config(bus, dev, 0, id);
+    u8 header_type = config.back().Header_type;
+    pci_follow_bridge(config.back(), depth);
+
+    if (!(header_type & 0x80)) return;          // 单 function 设备
+
+    // 多 function 设备的空 function 是常态（PCH 的 0:1f.1 就常是空的），
+    // 跳过它而不是收摊，否则后面的 SATA/SMBus 会被整段丢掉。
+    for (int func = 1; func < 8; func++) {
+        if (!pci_read_id(bus, dev, func, id)) continue;
+        pci_read_config(bus, dev, func, id);
+        pci_follow_bridge(config.back(), depth);
     }
 }
 

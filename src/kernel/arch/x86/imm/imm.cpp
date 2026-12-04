@@ -1,13 +1,14 @@
 #include <arch/arch.hpp>
+#include <global/init.hpp>
 #include "paging.hpp"
 #include "raw.hpp"
 #include "segment.hpp"
 
 namespace {
 
-arch::raw imm_raw;
-arch::segment imm_segment;
-arch::paging imm_paging;
+InitPriority(init_order::paging) arch::raw imm_raw;
+InitPriority(init_order::paging) arch::segment imm_segment;
+InitPriority(init_order::paging) arch::paging imm_paging;
 
 using namespace mem;
 

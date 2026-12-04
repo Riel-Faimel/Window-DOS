@@ -38,13 +38,12 @@ bool status_module_from_name(const String &name, StatusModule &out) {
 } // namespace
 
 BasicShell::BasicShell(): win{nullptr} {
-    if (window_manager)
-        win = window_manager->sdm_open(String("kbd"));
+    win = window_manager.sdm_open(String("kbd"));
 }
 
 BasicShell::~BasicShell() {
-    if (win && window_manager)
-        window_manager->close(win);
+    if (win)
+        window_manager.close(win);
 }
 
 char BasicShell::getch() {

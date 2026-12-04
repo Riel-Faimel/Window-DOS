@@ -2,7 +2,7 @@
 #define __kernel_arch_M32H750_sche_context_hpp
 
 #include <global/type.hpp>
-#include <interface/TD/context.hpp>
+#include <interface/exec/context.hpp>
 
 struct MemoryManager;
 struct TCB;

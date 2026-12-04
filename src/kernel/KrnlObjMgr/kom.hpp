@@ -54,6 +54,6 @@ public:
     void visit(void (*fn)(KernelObj *, void *), void *ctx = nullptr);
 };
 
-extern KernelObjectManager *kom;
+extern KernelObjectManager krnlobjmgr;
 
 #endif

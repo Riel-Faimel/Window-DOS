@@ -2,9 +2,8 @@
 #include "_krnlheap.hpp"
 
 using namespace mem;
-KernelHeap *heap;
 
-KernelHeap::KernelHeap(): KernelHeapFormat{} { heap = this; }
+KernelHeap::KernelHeap(): KernelHeapFormat{} {}
 
 KernelHeapFormat::KernelHeapFormat(){
     auto pkg = memorymanager.alloc({}, 4096u*4096u, {.ring = 0});
@@ -371,13 +370,13 @@ HotFunc void KernelHeap::zip() {
 }
 //======
 
-void *operator new(size_t size) { return heap->alloc(size); }
-void operator delete(void *ptr) { return heap->dlloc(ptr); }
-void operator delete(void *ptr, size_t size) { return heap->dlloc(ptr, size); }
+void *operator new(size_t size) { return heap.alloc(size); }
+void operator delete(void *ptr) { return heap.dlloc(ptr); }
+void operator delete(void *ptr, size_t size) { return heap.dlloc(ptr, size); }
 
-void *operator new[](size_t size) { return heap->alloc(size); }
-void operator delete[](void *ptr) { return heap->dlloc(ptr); }
-void operator delete[](void *ptr, size_t size) { return heap->dlloc(ptr, size); }
+void *operator new[](size_t size) { return heap.alloc(size); }
+void operator delete[](void *ptr) { return heap.dlloc(ptr); }
+void operator delete[](void *ptr, size_t size) { return heap.dlloc(ptr, size); }
 
 /**
  *     ^

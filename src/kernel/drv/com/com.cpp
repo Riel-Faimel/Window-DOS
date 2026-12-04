@@ -1,4 +1,5 @@
 #include "com.hpp"
+#include <global/init.hpp>
 
 #include <port>
 
@@ -17,7 +18,7 @@ constexpr unsigned char lsr_thr_empty = 0x20;
 
 } // namespace
 
-com_output comout;
+InitPriority(init_order::serial) com_output comout;
 
 com_output::com_output() {
     outb(0x00, com1 + reg_ier);        // 关中断

@@ -19,9 +19,7 @@ class ostream {
 
 public:
     explicit ostream(OBackend *be = nullptr) : backend{be} {}
-
-    // 换后端；返回原来的那个，方便临时切换后恢复（例如转储日志时
-    // 先 change 到文件后端，dump 完再 change 回去）。
+    
     OBackend *change(OBackend *be_) {
         OBackend *old = backend;
         backend = be_;

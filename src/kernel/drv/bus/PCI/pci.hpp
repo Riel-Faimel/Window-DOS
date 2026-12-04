@@ -65,11 +65,17 @@ class PCI_space : public Enumerator {
     size_t progif_num{};
     rtl::list<PCI_device_config> config{};
     rtl::list<PCI_addr> addr_l{};
+    // probe() 期间记录访问过的总线（256 bit），桥成环时不会绕回去。
+    u8 bus_seen[256 / 8]{};
 
     void pci_lookfor_addr(int, int, int, int);
     unsigned pci_read(int, int, int, int);
     void pci_write(int, int, int, int, unsigned);
-    void pci_probe_device(int, int);
+    bool pci_read_id(int, int, int, unsigned &);
+    void pci_read_config(int, int, int, unsigned);
+    void pci_follow_bridge(PCI_device_config &, int);
+    void pci_scan_bus(int, int);
+    void pci_probe_device(int, int, int);
     pds::DeviceInfo *construc(PCI_device_config &pcf, PCI_space *enumer);
     PCI_addr *find_addr(void *cfg);
 public:

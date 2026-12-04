@@ -46,7 +46,7 @@ void IDE_control::work() {
             // disk exist
             DiskInfoPrint(diskinfo);
             auto disk = new IDE{*diskinfo, *this, disk_ID};
-            kom->append(disk);
+            krnlobjmgr.append(disk);
         } 
     }
 }

@@ -5,6 +5,7 @@ global UD_handler
 global NM_handler
 global DF_handler
 global GP_handler
+global PF_handler
 global basic_time_handler
 
 extern DE_handler_c
@@ -13,6 +14,7 @@ extern UD_handler_c
 extern NM_handler_c
 extern DF_handler_c
 extern GP_handler_c
+extern PF_handler_c
 extern basic_time_handler_c
 
 extern print_program_status
@@ -95,6 +97,21 @@ GP_handler:
     pop eax
     add esp, 4
     iret
+
+; #PF 也会压 error code，帧布局和 #GP 一样：|errcode|eip|cs|eflags|esp|ss|
+; 以前这里没有门，缺页会被 CPU 直接升级成 #DF（进不了 GEH）。
+PF_handler:
+    push eax
+    mov eax, esp
+    add eax, 4
+    push eax
+
+    call PF_handler_c
+    cli
+.hang:
+    hlt
+    jmp .hang
+    ; not reached
 
 basic_time_handler:
     pusha

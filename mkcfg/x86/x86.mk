@@ -16,9 +16,15 @@ endif
 CFLAGS = $(CBASE) -Werror=implicit-int
 CPPBASE = $(CBASE) -nodefaultlibs -frtti -fno-use-cxa-atexit \
 	-Wno-invalid-offsetof -fno-function-sections -mno-sse
-CPPFLAGS = $(CPPBASE) -fno-exceptions
+CPPFLAGS = $(CPPBASE) -fexceptions
 CPPEXCEPTION = $(CPPBASE) -fexceptions
-CPPRTTI = $(CPPBASE) -fno-exceptions
+CPPRTTI = $(CPPBASE) -fexceptions
+
+RUST = rustc
+RUST_TARGET = i586-unknown-linux-gnu
+RUSTFLAGS = --target $(RUST_TARGET) --edition 2024 --crate-type rlib \
+	-C opt-level=2 -C panic=abort -C relocation-model=static \
+	-C embed-bitcode=no
 
 LDFLAGS_B = -nostdlib -m elf_i386
 LDFLAGS = $(LDFLAGS_B) -r
@@ -39,6 +45,11 @@ $(BUILD_DIR)%.o: $(SRC_DIR)%.cpp
 	@ $(call MKDIR_F,$@)
 	@ $(CPP) -D_BITS_32 -std=c++20 $(CPPFLAGS) -c $< -o $@
 	@ echo [CPP] $<
+
+$(BUILD_DIR)%.o: $(SRC_DIR)%.rs
+	@ $(call MKDIR_F,$@)
+	@ $(RUST) $(RUSTFLAGS) --emit=obj=$@,dep-info=$(@:.o=.d) $<
+	@ echo [RUST] $<
 
 $(BUILD_DIR)%.o: $(SRC_DIR)%_exp.cpp
 	@ $(call MKDIR_F,$@)

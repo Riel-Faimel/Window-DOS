@@ -1,10 +1,6 @@
 #ifndef __lib_cppstdlib_compare
 #define __lib_cppstdlib_compare
 
-// Minimal C++20 <compare> support for the freestanding kernel lib.
-// This is not the full libstdc++ header: it provides the three comparison
-// categories and the common relational/zero comparisons.
-
 namespace std {
 
 class strong_ordering {

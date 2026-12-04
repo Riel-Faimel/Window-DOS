@@ -33,9 +33,10 @@ include $(SRC_DIR)bootloader/bootloader.mk
 include $(SRC_DIR)kernel/kernel.mk
 #include $(ROOT_DIR)/app/app.mk
 
-# libos.a 用 order-only 依赖：必须先建好，但不能进 $^（链接靠 -los）
-$(BUILD_DIR)kernel.bin:  $(OBJ) | $(BUILD_DIR)lib/libos.a
-	@ $(LD) -o $@ $^ $(LDFLAGS_F)
+# libos.a 是真实依赖（库里的目标文件改了必须重链），但不能进 $^（链接靠 -los）
+# 链接脚本同理（脚本改了必须重链），也不能进 $^
+$(BUILD_DIR)kernel.bin:  $(OBJ) $(MK_DIR)x86/x86.ld $(BUILD_DIR)lib/libos.a
+	@ $(LD) -o $@ $(filter-out %.ld %.a,$^) $(LDFLAGS_F)
 	@ echo [LD] $@
 
 lib: $(BUILD_DIR)lib/libos.a

@@ -2,7 +2,7 @@
 #define __kernel_arch_cpu_hpp
 
 #include "arch.hpp"
-#include <interface/TD/TCB.hpp>
+#include <interface/exec/TCB.hpp>
 #include <interface/mem/allocable.hpp>
 
 namespace arch {

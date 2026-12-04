@@ -147,4 +147,4 @@ struct KernelHeap : public mem::KernelHeapFormat {
     void zip();
 };
 
-extern KernelHeap *heap;
+extern KernelHeap heap;

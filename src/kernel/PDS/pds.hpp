@@ -71,6 +71,6 @@ public:
     // void view();
 };
 
-extern PeripheralDeviceSpace *pdevspace;
+extern PeripheralDeviceSpace pdevspace;
 
 #endif

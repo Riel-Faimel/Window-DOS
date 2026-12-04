@@ -38,24 +38,14 @@ void TaskManager::MainLoader::append(ExecLoader *el) { loader_l.append(el); }
 TaskManager::TaskManager():mainloader{}, pcb_l{} { taskmgr = this; }
 
 FexecExceptionCode TaskManager::exec(String filepath, size_t argc, void *argv) {
-    auto file = window_manager->cdm_open(filepath);
-    // auto err1 = driverletterspace->open(&win, filepath);
-    // if (err1) switch (err1) {
-    // case ClusterDeviceManagerDefination_OpenErrorCode_NoSuchDisk:
-    // case ClusterDeviceManagerDefination_OpenErrorCode_NotCloseHandler: {
-    //     return FexecExceptionCode::OpenFileFailed;
-    // } break;
-    // default: {
-    //     return FexecExceptionCode::DLSFault;
-    // } break;
-    // }
+    auto file = window_manager.cdm_open(filepath);
     auto [err2, entry_point] = mainloader.load(file);
     if (err2 != MainLoader::ExceptionCode::NoError) {
-        window_manager->close(file);
+        window_manager.close(file);
         return FexecExceptionCode::NoExecutable;
     }
     // The image is in memory now; the file handle is no longer needed.
-    window_manager->close(file);
+    window_manager.close(file);
     
     // TODO: set MemSpace
     Multi_Channel_executor.run(

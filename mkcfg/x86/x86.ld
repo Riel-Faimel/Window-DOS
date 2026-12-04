@@ -14,11 +14,15 @@ SECTIONS {
         *(.text*)
     }
 
+    /* Global constructors.  RuntimeMain walks this table forwards, so the
+     * layout order is the run order.  Tiers live in <global/init.hpp>;
+     * GCC encodes init_priority P as .ctors.(65535-P), hence REVERSE keeps
+     * the small tier in front.  Unannotated ctors follow in link order. */
     .ctors : {
         __CTOR_LIST__ = .;
         LONG(-1)
-        *(.ctors)
-        *(.ctors.*)
+        KEEP(*(REVERSE(SORT_BY_NAME(.ctors.*))))
+        KEEP(*(.ctors))
         LONG(0)
         __CTOR_END__ = .;
     } 

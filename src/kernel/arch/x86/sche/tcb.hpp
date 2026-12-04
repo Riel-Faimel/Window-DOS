@@ -1,7 +1,7 @@
 #ifndef __kernel_arch_x86_sche_x86_tcb_hpp
 #define __kernel_arch_x86_sche_x86_tcb_hpp
 
-#include <interface/TD/TCB.hpp>
+#include <interface/exec/TCB.hpp>
 
 #include "frame.hpp"
 

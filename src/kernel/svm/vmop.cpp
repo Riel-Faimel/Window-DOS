@@ -91,7 +91,7 @@ void write_obj(KernelObj *o, void *ctx) {
 
 bool build_objs(ObjEntry *&addr, size_t &len) {
     size_t count = 0;
-    kom->visit(count_obj, &count);
+    krnlobjmgr.visit(count_obj, &count);
 
     addr = nullptr;
     len = count;
@@ -101,7 +101,7 @@ bool build_objs(ObjEntry *&addr, size_t &len) {
     if (!addr) return false;
 
     ObjWriter w{addr};
-    kom->visit(write_obj, &w);
+    krnlobjmgr.visit(write_obj, &w);
     return true;
 }
 
@@ -216,7 +216,7 @@ bool op_open(OpCtx &ctx, const Insn &in) {
 
     DiskPick pick;
     pick.want = idx;
-    kom->visit(pick_disk, &pick);
+    krnlobjmgr.visit(pick_disk, &pick);
     if (!pick.disk) {
         *target = Value{Value::TypeID::Nil, 0};
         return true;
@@ -389,9 +389,7 @@ bool op_status(OpCtx &ctx, const Insn &) {
     res->fs_len = fs_len;
 
     if (all || selector == static_cast<u32>(StatusSel::Mm)) {
-        auto m = heap
-            ? heap->heap_status()
-            : mem::MemStatus{};
+        auto m = heap.heap_status();
         res->total_mem = static_cast<u64>(m.total_mem).low;
         res->alloced_mem = static_cast<u64>(m.alloced_mem).low;
         res->used_mem = static_cast<u64>(m.used_mem).low;

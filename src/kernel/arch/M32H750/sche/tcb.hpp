@@ -1,7 +1,7 @@
 #ifndef __kernel_arch_M32H750_sche_tcb_hpp
 #define __kernel_arch_M32H750_sche_tcb_hpp
 
-#include <interface/TD/TCB.hpp>
+#include <interface/exec/TCB.hpp>
 
 #include "frame.hpp"
 

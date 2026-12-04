@@ -28,6 +28,6 @@ void builtin_converter::MBR::conv(KernelObj *kobj) {
         auto newpart = new SingalPart{
             disk, (u64)start, (u64)size, entry.system_id
         };
-        kom->append(newpart);
+        krnlobjmgr.append(newpart);
     }
 }

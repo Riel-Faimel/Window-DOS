@@ -1,9 +1,10 @@
 #include "kernel.hpp"
+#include <global/init.hpp>
 
 #ifdef COMDebug
-ostream kout{&comout};
+InitPriority(init_order::stream) ostream kout{&comout};
 #else
-ostream kout{&vgatextout};
+InitPriority(init_order::stream) ostream kout{&vgatextout};
 #endif
 
 __attribute__((optimize("O0"), noreturn))
@@ -26,7 +27,6 @@ void LoaderMain(){
     try {
         class Kernel {
         public:
-            WindowManager wm{};
             ClusterDeviceManager cdm{};
             StreamDeviceManager sdm{};
             PeripheralDeviceSpace pds{};
@@ -41,7 +41,7 @@ void LoaderMain(){
         ASMLabelMark(INIT_Load_Done)
         switch (err) {
         case FexecExceptionCode::NoException: {
-            _Sexit(); // init thread sleep
+            thread::exit(); // init thread sleep
         } break;
         case FexecExceptionCode::OpenFileFailed: {
             kout << "[BOOT] <Exception> \"B:\\INIT.COM\" not found\n";
@@ -62,6 +62,6 @@ void LoaderMain(){
         bs.main();
     } catch (...) {
         kout << "[BOOT] <exception>\n";
-        _Sexit();
+        thread::exit();
     }
 }

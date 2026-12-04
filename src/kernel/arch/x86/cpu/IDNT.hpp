@@ -10,6 +10,7 @@ enum class IDNT : unsigned int {
     _NP = 11,
     _SS = 12,
     _GP = 13,
+    _PF = 14,
 };
 
 #endif

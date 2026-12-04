@@ -1,8 +1,8 @@
 #ifndef __kernel_multiCE_default_cs_hpp
 #define __kernel_multiCE_default_cs_hpp
 
-#include <interface/TD/TCB.hpp>
-#include <interface/TD/context.hpp>
+#include <interface/exec/TCB.hpp>
+#include <interface/exec/context.hpp>
 
 class DefaultScheduler {
     TCB *context_local = nullptr;

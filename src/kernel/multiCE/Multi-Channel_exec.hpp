@@ -6,7 +6,7 @@
  * for sth. of a core-local scheduler
  */
 #include <global/type.hpp>
-#include <interface/TD/TCB.hpp>
+#include <interface/exec/TCB.hpp>
 #include <interface/mem/allocable.hpp>
 
 class multiCE {

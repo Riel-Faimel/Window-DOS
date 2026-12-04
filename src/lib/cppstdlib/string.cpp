@@ -1,42 +1,9 @@
 #pragma GCC optimize("O3")
 
 #include <lib/string>
+#include <lib/rustlib>
 #include <global/type.hpp>
 #include <HL/utility>
-
-extern "C" {
-
-__attribute__((always_inline, optimize("O3")))
-inline int strcmp(const char* s1, const char* s2) {
-    while(*s1 && (*s1 == *s2)) {
-        s1++;
-        s2++;
-    }
-    return *(unsigned char*)s1 - *(unsigned char*)s2;
-}
-
-__attribute__((always_inline, optimize("O3")))
-inline int strncmp(const char *s1, const char *s2, size_t n) {
-    if (n == 0) return 0;
-    
-    const unsigned char *p1 = (const unsigned char *)s1;
-    const unsigned char *p2 = (const unsigned char *)s2;
-    
-    while (n-- > 0 && *p1 && (*p1 == *p2)) {
-        p1++;
-        p2++;
-    }
-    return *p1 - *p2;
-}
-
-__attribute__((always_inline, used, optimize("O3")))
-inline int strlen(const char *str) {
-    const char *s = str;
-    while(*s) { s++; }
-    return s - str;
-}
-
-}
 
 
 String::String(unsigned n) noexcept {
@@ -96,10 +63,6 @@ String::String(unsigned n, char c) noexcept :data(new char[n + 1]), len(n) {
     data[n] = '\0';
 }
 
-String::~String() {
-    if(data)delete[] data;
-}
-
 String& String::operator=(const String &s) noexcept {
     if(this != &s){
         if(data)delete[] data;
@@ -122,7 +85,6 @@ bool String::operator==(const String &s) const {
     }
     return true;
 }
-
 bool String::operator==(const char *s) const {
     if (!s) return len == 0;
     return strcmp(data ? data : "", s) == 0;
@@ -131,7 +93,6 @@ bool String::operator==(const char *s) const {
 bool String::operator!=(const String &s) const {
     return !(*this == s);
 }
-
 bool String::operator!=(const char *s) const {
     return !(*this == s);
 }
@@ -148,7 +109,6 @@ std::strong_ordering String::operator<=>(const String &s) const {
     if (len > s.len) return std::strong_ordering::greater;
     return std::strong_ordering::equal;
 }
-
 std::strong_ordering String::operator<=>(const char *s) const {
     const unsigned char *lhs =
         reinterpret_cast<const unsigned char *>(data ? data : "");
@@ -173,7 +133,6 @@ String& String::operator+=(const char *s) {
     *this = rtl::move(*this + String(s));
     return *this;
 }
-
 String& String::operator+=(char ch) {
     *this = rtl::move(*this + ch);
     return *this;
@@ -188,7 +147,6 @@ String String::operator+(const String &s) const {
     result.data[len + s.len] = '\0';
     return result;
 }
-
 String String::operator+(char ch) const {
     String result;
     result.len = len+1;
@@ -212,11 +170,9 @@ void String::append(char c){
     result.data[len + 1] = '\0';
     *this = result;
 }
-
 void String::append(const char *s){
     *this = *this + String(s);
 }
-
 void String::append(const String &s){
     *this = *this + s;
 }
@@ -237,7 +193,6 @@ String String::substr(int pos) const {
     if(pos < 0 || pos >= static_cast<int>(len))return String();
     return substr(pos, len - pos);
 }
-
 String String::substr(int pos, int len) const {
     if(pos < 0 || len < 0 || pos >= static_cast<int>(this->len))return String();
     if(pos + len > static_cast<int>(this->len))len = this->len - pos;
@@ -260,7 +215,6 @@ unsigned String::find(const String &s) const {
     }
     return -1;
 }
-
 unsigned String::find(const char *s) const{
     String s_str(s);
     return find(s_str);
@@ -297,12 +251,10 @@ rtl::array<String> String::split(const String &delimiter) const {
     result[index] = substr(start, len - start);
     return result;
 }
-
 rtl::array<String> String::split(const char *delimiter) const {
     String delimiter_str(delimiter);
     return split(delimiter_str);
 }
-
 rtl::array<String> String::split(char deli) const {
     rtl::array<String> re;
     String dealing{};
@@ -325,7 +277,6 @@ String String::trim_left() const {
     while(start < len && (data[start] == ' ' || data[start] == '\t' || data[start] == '\n' || data[start] == '\r'))start++;
     return substr(start, len - start);
 }
-
 String String::trim_right() const {
     int end = len - 1;
     while(end >= 0 && (data[end] == ' ' || data[end] == '\t' || data[end] == '\n' || data[end] == '\r'))end--;
@@ -347,13 +298,11 @@ String String::extract_param(const char* param) const {
     
     return substr(pos, end - pos);
 }
-
 unsigned String::extract_int(const char* param) const {
     String val = extract_param(param);
     if(val.empty()) return -1;
     return val.to_int();
 }
-
 String String::get_word(char ch) {
     for (unsigned i = 0;i < len;i++) {
         if (data[i] == ch) {
@@ -364,5 +313,3 @@ String String::get_word(char ch) {
     }
     return rtl::move(*this);
 }
-
-//=====================================================================

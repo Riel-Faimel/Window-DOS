@@ -3,7 +3,7 @@
 #define ArchitectureDetail
 #include <arch/cpu.hpp>
 #include <id/id.hpp>
-#include <syscall/thread>
+#include <thread>
 #include <interface/hardev/drvhead.hpp>
 
 struct DOScall {

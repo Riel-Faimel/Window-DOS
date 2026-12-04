@@ -12,6 +12,7 @@ extern "C" void UD_handler();
 extern "C" void NM_handler();
 extern "C" void DF_handler();
 extern "C" void GP_handler();
+extern "C" void PF_handler();
 extern "C" void basic_time_handler();
 
 extern "C" void catch_program();

@@ -1,5 +1,6 @@
 #pragma GCC optimize("O3")
 #include "_phy.hpp"
+#include <global/init.hpp>
 
 using namespace mem;
 
@@ -12,7 +13,7 @@ size_t byte_num_to_size(const ByteNum &bytes) {
 }
 
 mem_list *__window_dos_loader_struct_0x1::start = __kernel_end;
-atomic<bool> physical_memory_lock{};
+InitPriority(init_order::physical) atomic<bool> physical_memory_lock{};
 
 PhysicalPage::PhysicalPage(){
     mem_list_root[0] = {
@@ -102,16 +103,7 @@ constexpr mem_list *__window_dos_loader_struct_0x1::findspace() {
 }
 
 unsigned PhysicalPage::neaten() {
-    auto cursor = *mem_list_root;
-    auto [left_list, left_len] = branch_sort(cursor, 4);
-    auto left_root = left_list;
-    while (cursor != nullptr) {
-        auto [right_list, right_len] = right_sort(cursor, left_len);
-        auto [new_left_list, len] = merge(left_root, left_len, right_list, right_len);
-        left_root = new_left_list;
-        left_len = len;
-    }
-    mem_list_root.start = left_root;
+    phy_neaten(&mem_list_root.start);
     return 0;
 }
 

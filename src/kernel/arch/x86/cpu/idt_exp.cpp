@@ -57,6 +57,7 @@ IDT::IDT(volatile IDT_item *tab):idt_base(tab){
     regist(&NM_handler, static_cast<unsigned>(IDNT::_NM)); //设备不可用
     regist(&DF_handler, static_cast<unsigned>(IDNT::_DF), 0x08, 0); //双重错误
     regist(&GP_handler, static_cast<unsigned>(IDNT::_GP)); //通用保护错误
+    regist(&PF_handler, static_cast<unsigned>(IDNT::_PF)); //缺页
     regist(&basic_time_handler, 48); //基本时钟中断
 
 #ifdef _DEBUG
@@ -130,6 +131,23 @@ void GP_handler_c(errcode_frame *frame){
 }
 __attribute__((optimize("O0")))
 void basic_time_handler_c(){ _time_count++; };
+
+// 缺页：把出错地址和指令地址打出来，然后照常交给 GEH。
+// 出错地址在 cr2，eip 在错误码帧里（#PF 和 #GP 一样会压 error code）。
+void PF_handler_c(errcode_frame *frame){
+    unsigned cr2;
+    asm volatile ("mov %%cr2, %0" : "=r"(cr2));
+
+    kout << "[IDT] page fault\n"
+         << "    addr: " << (void *)cr2
+         << "\n    eip: " << (void *)frame->eip
+         << "\n    cs: " << (void *)frame->cs
+         << "\n    error code: " << frame->errcode;
+    if ((frame->errcode & 0b0100) != 0)
+        kout << "\n    stack: " << (void *)frame->esp;
+    kout << '\n';
+    throw "#PF";
+}
 
 }
     

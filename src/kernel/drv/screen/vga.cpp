@@ -1,6 +1,6 @@
 #include "vga.hpp"
 
-#define DisplayAttribute 0x1F
+#define DisplayAttribute 0xF0
 #define NewlineWithCarriage true
 #define BackWithSpace true
 

@@ -1,9 +1,8 @@
 #include "_kom.hpp"
 
-KernelObjectManager *kom = nullptr;
+KernelObjectManager krnlobjmgr;
 
 KernelObjectManager::KernelObjectManager(): conv_l{}, obj_l{} {
-    kom = this;
     conv_l.append(new builtin_converter::MBR);
 }
 

@@ -1,4 +1,5 @@
 #include "screen_srv.hpp"
+#include <global/init.hpp>
 
 extern "C" {
     void kprint(char *string){ vgatextout.VGA_screen.print(string);
@@ -54,4 +55,4 @@ void print_char(char ch){
     vgatextout.VGA_screen._prt(ch);
 }
 
-screen_output vgatextout;
+InitPriority(init_order::screen) screen_output vgatextout;

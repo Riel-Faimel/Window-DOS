@@ -7,7 +7,7 @@
  */
 
 #include <interface/exe_resolv.hpp>
-#include <interface/TD/PCB.hpp>
+#include <interface/exec/PCB.hpp>
 #include <interface/wm/wh.hpp>
 #include <HL/container>
 #include <lib/string>

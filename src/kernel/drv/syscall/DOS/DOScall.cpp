@@ -106,7 +106,7 @@ void DOScall::handle(SyscallArgs &args) {
 
     // programe exit
     case 0x4C:  // 带返回码退出
-        _Sexit();
+        thread::exit();
         break;
     case 0x31:  // 终止并驻留
         terminate_and_stay_resident();

@@ -2,16 +2,15 @@
 #include <SrvDevMgr/SDM.hpp>
 #include <SrvDevMgr/DLS.hpp>
 
-WindowManager *window_manager = nullptr;
+WindowManager window_manager;
 
 WinHandle::WinHandle(): id_{nullptr} {}
 
 WinHandle::~WinHandle() {
-    if (window_manager && id_)
-        window_manager->remove(id_);
+    if (id_) window_manager.remove(id_);
 }
 
-WindowManager::WindowManager(): handles{}, strategies{} { window_manager = this; }
+WindowManager::WindowManager(): handles{}, strategies{} {}
 
 void *WindowManager::append(WinHandle *win) {
     if (!win) return nullptr;

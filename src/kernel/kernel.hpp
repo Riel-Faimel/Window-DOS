@@ -21,7 +21,7 @@ extern "C" {
 #include <svm/svm.hpp>
 #include <basicshell/bs.hpp>
 #include <WM/wm.hpp>
-#include <syscall/thread>
+#include <thread>
 #include <drv/screen/screen_srv.hpp>
 #ifdef COMDebug
 #include <drv/com/com.hpp>

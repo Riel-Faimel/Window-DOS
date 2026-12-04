@@ -2,7 +2,7 @@
 #define __kernel_arch_x86_sche_x86_context_hpp
 
 #include <global/type.hpp>
-#include <interface/TD/context.hpp>
+#include <interface/exec/context.hpp>
 
 struct TCB;
 

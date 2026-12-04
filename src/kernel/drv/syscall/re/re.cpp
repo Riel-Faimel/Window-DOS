@@ -31,9 +31,9 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
             break;
         }
 
-        auto *win = window_manager->sdm_open(String{name});
+        auto *win = window_manager.sdm_open(String{name});
         if (!win) {
-            if (win) window_manager->close(win);
+            if (win) window_manager.close(win);
             args.error = true;
             break;
         }

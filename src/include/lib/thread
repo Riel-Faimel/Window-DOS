@@ -1,0 +1,21 @@
+#ifndef __include_lib_thread
+#define __include_lib_thread
+
+#include <interface/wm/wh.hpp>
+
+class ThreadHandle : public WinHandle {
+};
+
+namespace thread {
+
+[[noreturn]] void exit();
+void yield() noexcept;
+void wait(ThreadHandle *handle);
+void wake(ThreadHandle *handle);
+void join(ThreadHandle *handle);
+void cut(ThreadHandle *handle, size_t num, void *argv);
+void reg_int(void (*handler)(size_t, void *));
+
+}
+
+#endif

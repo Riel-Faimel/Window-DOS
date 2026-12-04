@@ -1,11 +1,13 @@
 #pragma GCC optimize("O3")
 #include "_mm.hpp"
+#include <global/init.hpp>
 
 using namespace mem;
 
-PhysicalPage physicalpage;
-ImageMemoryManager imagememorymanager;
-MemoryManager memorymanager;
+InitPriority(init_order::memory) PhysicalPage physicalpage;
+InitPriority(init_order::memory) ImageMemoryManager imagememorymanager;
+InitPriority(init_order::memory) MemoryManager memorymanager;
+InitPriority(init_order::memory) KernelHeap heap;
 
 bool MemoryManager::grow() {
     constexpr size_t page_size = 4096u;
@@ -80,7 +82,7 @@ HotFunc void *MemoryManager::alloc(mem::MemSpace space, size_t size, MemAttr att
         throw MemDie{MemDie::NoMem};
     };
 
-    rtl::tryfunction try_zip_once {[](){ heap->zip(); return true; }};
+    rtl::tryfunction try_zip_once {[](){ heap.zip(); return true; }};
     rtl::tryfunction try_get_once {[](){ return true; }};
 
     while (true) try {

@@ -72,8 +72,8 @@ void ps2::ps2_handler_c(){
 
 void ps2::work() {
     auto kb = new PS2_KB{*this};
-    kid = kom->append(kb);
-    mid = kom->append(new PS2_MS{*this});
+    kid = krnlobjmgr.append(kb);
+    mid = krnlobjmgr.append(new PS2_MS{*this});
 
     // 键盘不直接对外，而是产出一个流服务对象挂到 SDM，使用者按名字取。
     if (sdm) sdm->regist(new KBStream{*kb}, String("kbd"));
@@ -83,8 +83,8 @@ void ps2::off() {
     // delete obj
     buffer.clear();
     mouse_buffer.clear();
-    kom->delet_(kid);
-    kom->delet_(mid);
+    krnlobjmgr.delet_(kid);
+    krnlobjmgr.delet_(mid);
 }
 
 unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {

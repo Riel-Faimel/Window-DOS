@@ -1,8 +1,9 @@
 #include "cpu.hpp"
+#include <global/init.hpp>
 #include <id/id.hpp>
 #include <mm/imm.hpp>
 
-CPUList cpu_list;
+InitPriority(init_order::arch) CPUList cpu_list;
 
 arch::CPU::CPU() {
     interrupt_distributor.append_cpu(*this);
@@ -33,4 +34,5 @@ arch::CPU &CPUList::operator[](arch::CPUIndex cpuid) {
     for (auto &cpu : *this) if (cpu.get_id() == cpuid) {
         return cpu;
     }
+    throw "bad cpu id";
 }

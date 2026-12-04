@@ -28,8 +28,6 @@ class String{
 public:
     constexpr String() noexcept: data(nullptr), len(0) {}
 
-    // constexpr 隐含 inline，定义必须对每个使用它的 TU 可见，所以放在头里。
-    // 有 new 没关系：只要不在常量求值里调用，它就是普通运行期分配。
     constexpr String(const char *s) noexcept {
         if (s == nullptr) {
             data = nullptr;
@@ -46,17 +44,20 @@ public:
     }
     String(char *s, unsigned n) noexcept;
     String(const String &s) noexcept;
-    String(String &&s) noexcept;
+    String(String &&s)  noexcept :data(s.data), len(s.len){
+        s.data = nullptr;
+        s.len = 0;
+    }
     String(unsigned n) noexcept;
     String(unsigned n, char c) noexcept;
-    ~String();
+    ~String() { if(data)delete[] data; }
 
     String& operator=(const String &s) noexcept;
     String& operator=(String &&s) noexcept;
 
-    unsigned length() const;
-    bool empty() const;
-    char * c_str() const;
+    unsigned length() const { return len; }
+    bool empty() const { return len == 0; }
+    char * c_str() const { return data ? data : const_cast<char *>(""); }
     
     bool operator==(const String &s) const;
     bool operator==(const char *s) const;
@@ -97,26 +98,9 @@ public:
 
     String get_word(char);
 
-    operator const char *() const;
+    operator const char *() const { return c_str(); }
     iterator begin() const { return iterator{data}; }
     iterator end() const { return iterator{data+len}; }
 };
-
-inline String::String(String &&s) noexcept :data(s.data), len(s.len){
-    s.data = nullptr;
-    s.len = 0;
-}
-inline String::operator const char *() const {
-    return c_str();
-}
-inline unsigned String::length() const {
-    return len;
-}
-inline char * String::c_str() const {
-    return data ? data : const_cast<char *>("");
-}
-inline bool String::empty() const {
-    return len == 0;
-}
 
 #endif

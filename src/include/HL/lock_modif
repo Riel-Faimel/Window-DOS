@@ -2,6 +2,7 @@
 #define __include_HL_lock_modif
 
 #include <global/type.hpp>
+#include <global/new.hpp>
 #include <HL/utility>
 #include <HL/atomic>
 
@@ -60,6 +61,279 @@ public:
 
         }
     }
+};
+
+// ===========================================================================
+// SharedValue<T, N> —— 共享定长数组（static array 语义，元素存堆上）
+//   * 槽位只有读者引用计数；池里一个 newest 槽指针；
+//   * 读：钉住 newest 槽（计数 +1 后复核 newest 没变才算数），
+//     ReadHandle 的 RAII 管计数，析构时 -1；
+//   * 写：写者锁保证串行；找一个 != newest 且无读者的槽，把 newest 复制进去，
+//     一直锁到 WriteHandle 析构——析构即发布，没有显式 commit；
+//   * 找不到空槽就让出：try_write() 返回空句柄，write() 自旋 pause 后重试。
+//
+// 空槽判据只有一条：slot != newest && readers == 0。不需要位图，也不需要代：
+//   * 写者只改 != newest 的槽，而 newest 只由写者在句柄析构时改，所以复制期间
+//     没有读者能通过复核；
+//   * 迟到的读者把计数 +1 之后复核失败，会把 -1 还回去，它从不碰数据；
+//   * 计数从不重置，只会成对 ±1，所以不会残留、槽不会漏。
+// ===========================================================================
+template<typename T>
+concept Element = requires (T &a, const T &b) {
+    T{};        // 每个槽先 new T[N] 出一批对象
+    a = b;      // 填充和复制都用赋值
+};
+
+template<Element T, size_t N>
+requires (N >= 1)
+class SharedValue {
+    struct Slot {
+        T *buf{nullptr};               // new T[N]，元素都是活的 T 对象
+        atomic<size_t> readers{0};     // 读者引用计数（唯一并发字段）
+    };
+
+public:
+    using value_type = T;
+
+    // 数组长度
+    static constexpr size_t size() noexcept { return N; }
+
+    // fill 填满 N 个元素；slot_count 是内部版本槽位数（< 2 时按 2 算）
+    explicit SharedValue(const T &fill, size_t slot_count = 2) {
+        slots_n_ = slot_count < 2 ? 2 : slot_count;
+        slots_ = new Slot[slots_n_];
+        for (size_t i = 0; i < slots_n_; ++i)
+            slots_[i].buf = new T[N];
+        for (size_t e = 0; e < N; ++e)
+            slots_[0].buf[e] = fill;
+        store_value(newest_, &slots_[0]);          // 槽 0 一出生就是 newest
+    }
+
+    SharedValue(const SharedValue &) = delete;
+    SharedValue &operator=(const SharedValue &) = delete;
+    SharedValue(SharedValue &&) = delete;
+    SharedValue &operator=(SharedValue &&) = delete;
+
+    // 析构时不允许还有句柄在外
+    ~SharedValue() {
+        for (size_t i = 0; i < slots_n_; ++i)
+            delete[] slots_[i].buf;
+        delete[] slots_;
+    }
+
+    size_t slot_count() const noexcept { return slots_n_; }
+
+    // -----------------------------------------------------------------------
+    // 读句柄：持有一个槽的读者计数，析构时放掉
+    // -----------------------------------------------------------------------
+    class ReadHandle {
+    public:
+        ReadHandle() = default;
+        ReadHandle(ReadHandle &&o) noexcept : slot_{o.slot_} { o.slot_ = nullptr; }
+        ReadHandle &operator=(ReadHandle &&o) noexcept {
+            if (this != &o) {
+                reset();
+                slot_ = o.slot_;
+                o.slot_ = nullptr;
+            }
+            return *this;
+        }
+        ReadHandle(const ReadHandle &) = delete;
+        ReadHandle &operator=(const ReadHandle &) = delete;
+        ~ReadHandle() { reset(); }
+
+        explicit operator bool() const noexcept { return slot_ != nullptr; }
+        bool valid() const noexcept { return slot_ != nullptr; }
+
+        size_t size() const noexcept { return N; }
+        const T &operator[](size_t i) const { return slot_->buf[i]; }
+        const T *data() const { return slot_ ? slot_->buf : nullptr; }
+        const T *begin() const { return data(); }
+        const T *end() const { return slot_ ? slot_->buf + N : nullptr; }
+
+    private:
+        friend class SharedValue;   // 让外层造句柄
+
+        explicit ReadHandle(Slot *s) noexcept : slot_{s} {}
+
+        void reset() noexcept {
+            if (slot_ != nullptr) {
+                slot_unpin(slot_);
+                slot_ = nullptr;
+            }
+        }
+
+        Slot *slot_{nullptr};
+    };
+
+    // -----------------------------------------------------------------------
+    // 写句柄：独占一个影子槽，析构即发布（没有显式 commit）
+    // -----------------------------------------------------------------------
+    class WriteHandle {
+    public:
+        WriteHandle() = default;
+        WriteHandle(WriteHandle &&o) noexcept : owner_{o.owner_}, slot_{o.slot_} {
+            o.owner_ = nullptr;
+            o.slot_ = nullptr;
+        }
+        WriteHandle &operator=(WriteHandle &&o) noexcept {
+            if (this != &o) {
+                publish();
+                owner_ = o.owner_;
+                slot_ = o.slot_;
+                o.owner_ = nullptr;
+                o.slot_ = nullptr;
+            }
+            return *this;
+        }
+        WriteHandle(const WriteHandle &) = delete;
+        WriteHandle &operator=(const WriteHandle &) = delete;
+        ~WriteHandle() { publish(); }
+
+        explicit operator bool() const noexcept { return owner_ != nullptr; }
+        bool valid() const noexcept { return owner_ != nullptr; }
+
+        size_t size() const noexcept { return N; }
+        T &operator[](size_t i) { return slot_->buf[i]; }
+        const T &operator[](size_t i) const { return slot_->buf[i]; }
+        T *data() { return slot_ ? slot_->buf : nullptr; }
+        const T *data() const { return slot_ ? slot_->buf : nullptr; }
+        T *begin() { return data(); }
+        const T *begin() const { return data(); }
+        T *end() { return slot_ ? slot_->buf + N : nullptr; }
+        const T *end() const { return slot_ ? slot_->buf + N : nullptr; }
+
+    private:
+        friend class SharedValue;   // 让外层造句柄
+
+        WriteHandle(const SharedValue *o, Slot *s) noexcept : owner_{o}, slot_{s} {}
+
+        // 析构 / 被移动赋值覆盖时：发布这个槽，放掉写者锁
+        void publish() noexcept {
+            if (owner_ == nullptr) return;
+            owner_->publish(slot_);
+            owner_ = nullptr;
+            slot_ = nullptr;
+        }
+
+        const SharedValue *owner_{nullptr};
+        Slot *slot_{nullptr};
+    };
+
+    // 拿一份 newest 的只读视图
+    ReadHandle read() const {
+        for (;;) {
+            Slot *s = newest();
+            slot_pin(s);
+            if (newest() == s) return ReadHandle{s};
+            slot_unpin(s);                      // 已经被换掉，重来
+        }
+    }
+
+    // 拿一个可改的副本；已有写者或没有空槽就返回空句柄
+    WriteHandle try_write() const {
+        if (!try_lock_writer()) return WriteHandle{};
+        Slot *n = newest();
+        Slot *s = find_free(n);
+        if (s == nullptr) {                     // 槽都被读者钉着
+            unlock_writer();
+            return WriteHandle{};
+        }
+        copy_into(s, n);
+        return WriteHandle{this, s};
+    }
+
+    // 同上，拿不到就让出流水线再来
+    WriteHandle write() const {
+        for (;;) {
+            WriteHandle w = try_write();
+            if (w) return w;
+            relax();
+        }
+    }
+
+private:
+    // ---- 原子小工具：HL/atomic 的 try_* 在内部锁忙时返回 false 且不更新期望值，
+    //      所以循环里每次都用最新的期望值重算目标值 ----
+    template<typename U>
+    static void store_value(atomic<U> &a, U val) {
+        while (!a.try_store(val)) {}
+    }
+
+    // 自旋时让出流水线
+    static void relax() noexcept {
+#if defined(__i386__) || defined(__x86_64__)
+        __builtin_ia32_pause();
+#endif
+    }
+
+    Slot *newest() const {
+        Slot *s = nullptr;
+        while (!newest_.try_load(s)) {}
+        return s;
+    }
+
+    // 写者锁：0 空 / 1 有写者
+    bool try_lock_writer() const {
+        size_t r = 0;
+        for (;;) {
+            if (writing_.try_compare_exchange(r, 1)) return true;
+            if (r != 0) return false;           // 已有写者
+            // r == 0：只是原子内部锁忙，重试
+        }
+    }
+    void unlock_writer() const { store_value(writing_, size_t{0}); }
+
+    // 找一个 != newest 且没有读者的槽；找不到返回 nullptr
+    Slot *find_free(Slot *n) const {
+        for (size_t i = 0; i < slots_n_; ++i) {
+            Slot *s = &slots_[i];
+            if (s == n) continue;
+            size_t r = 0;
+            for (;;) {                          // CAS 当读用：失败时 r 被更新为当前值
+                size_t same = r;
+                if (s->readers.try_compare_exchange(r, same)) break;
+            }
+            if (r == 0) return s;
+        }
+        return nullptr;
+    }
+
+    static void slot_pin(Slot *s) {
+        size_t r = 0;
+        for (;;) {
+            size_t want = r + 1;
+            if (s->readers.try_compare_exchange(r, want)) return;
+        }
+    }
+    static void slot_unpin(Slot *s) {
+        size_t r = 0;
+        for (;;) {
+            size_t want = r == 0 ? 0 : r - 1;
+            if (s->readers.try_compare_exchange(r, want)) return;
+        }
+    }
+
+    // 把 src 的 N 个元素复制进 dst；平凡拷贝类型一次 memcpy 就够
+    static void copy_into(Slot *dst, const Slot *src) {
+        if constexpr (__is_trivially_copyable(T)) {
+            __builtin_memcpy(dst->buf, src->buf, sizeof(T) * N);
+        } else {
+            for (size_t e = 0; e < N; ++e)
+                dst->buf[e] = src->buf[e];
+        }
+    }
+
+    // 发布 + 放掉写者锁
+    void publish(Slot *s) const {
+        store_value(newest_, s);
+        unlock_writer();
+    }
+
+    Slot *slots_{nullptr};
+    size_t slots_n_{0};
+    mutable atomic<Slot *> newest_{nullptr};   // newest 槽指针（只有写者 store）
+    mutable atomic<size_t> writing_{0};        // 写者锁：0 空 / 1 有写者
 };
 
     

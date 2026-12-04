@@ -35,6 +35,6 @@ public:
     void close(WinHandle *);
 };
 
-extern WindowManager *window_manager;
+extern WindowManager window_manager;
 
 #endif

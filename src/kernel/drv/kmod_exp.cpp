@@ -8,7 +8,7 @@ size_t hash(const size_t &i) { return i; }
 
 KernelModule::KernelModule() {
     kmod = this;
-    pdevspace->append(this);
+    pdevspace.append(this);
 }
 
 void KernelModule::probe() {
@@ -23,10 +23,10 @@ void KernelModule::reg_insmod(ModHead &head) {
         auto drv = (PDevDrv &)head;
         switch (drv.drv_type) {
         case PDevDrv::DrvType::ProgIF: {
-            pdevspace->append(drv.progid, drv.drv_construc);
+            pdevspace.append(drv.progid, drv.drv_construc);
         } break;
         case PDevDrv::DrvType::Dev: {
-            pdevspace->append(drv.progid, drv.device_type, drv.drv_construc);
+            pdevspace.append(drv.progid, drv.device_type, drv.drv_construc);
         } break;
         default: {
             throw "Bad Module Record";
@@ -35,15 +35,15 @@ void KernelModule::reg_insmod(ModHead &head) {
     } break;
     case ModHead::ModType::KrnlObj: {
         auto krlobj = (KrnlObj &)head;
-        kom->append(krlobj.conv_construc());
+        krnlobjmgr.append(krlobj.conv_construc());
     } break;
     case ModHead::ModType::EnumerMod: {
         auto enumermod = (EnumerMod &)head;
-        pdevspace->append(enumermod.mainbody());
+        pdevspace.append(enumermod.mainbody());
     } break;
     case ModHead::ModType::SyscallMod: {
         auto &sysmod = (SyscallMod &)head;
-        window_manager->append(sysmod.create(), sysmod.interrupt_index);
+        window_manager.append(sysmod.create(), sysmod.interrupt_index);
     } break;
     default: {
         __builtin_unreachable();

@@ -73,7 +73,7 @@ bool ISA_space::PS2::probe() {
 void ISA_space::probe() {
     PS2 ps2;
     if (ps2.probe()) {
-        pdevspace->append(new pds::DeviceInfo{
+        pdevspace.append(new pds::DeviceInfo{
             .progif = ProgIFIndex::ISA_PS2_KM,
             .bus = id,
             .cls = pds::DeviceInfo::ClassType::input,
