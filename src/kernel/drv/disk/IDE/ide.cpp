@@ -152,9 +152,11 @@ rtl::pair<DetectTable, size_t> IDE_control::read(
     auto [chan, _] = diskID2chan_dev(device);
 
     for (auto sec : rtl::range{count}) {
-        for (;d.status.busy || !d.status.data_ready;
-            timeout_count++, d = detect(device)) {
-            if (timeout_count > 512) return {d, 0};
+        timeout_count = 0;
+        for (;;) {
+            d = detect(device);
+            if (!d.status.busy && d.status.data_ready) break;
+            if (timeout_count++ > 512) return {d, 0};
         }
         for (size_t i = 0;i < 256;i++) {
             buf[i + static_cast<byteCount>(sec).to_size_t() / 2] = inw(chan + CMDBlock::data);
@@ -177,9 +179,11 @@ rtl::pair<DetectTable, size_t> IDE_control::write(
     auto [chan, _] = diskID2chan_dev(device);
 
     for (auto sec : rtl::range{count}) {
-        for (;d.status.busy || !d.status.data_ready;
-            timeout_count++, d = detect(device)) {
-            if (timeout_count > 512) return {d, 0};
+        timeout_count = 0;
+        for (;;) {
+            d = detect(device);
+            if (!d.status.busy && d.status.data_ready) break;
+            if (timeout_count++ > 512) return {d, 0};
         }
         for (size_t i = 0;i < 256;i++) {
             outw(buf[i + static_cast<byteCount>(sec).to_size_t() / 2], chan + CMDBlock::data);
