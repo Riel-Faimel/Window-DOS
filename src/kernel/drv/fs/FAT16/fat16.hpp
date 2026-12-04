@@ -1,16 +1,18 @@
 #include "fat_struc.hpp"
-#include <string>
+#include "cache.hpp"
+#undef LocalDebug
+#include <global/macro.hpp>
 #include <global/new.hpp>
-#include <utility>
 #include <interface/hardev/drvhead.hpp>
 #include <interface/knlobj/knlobj.hpp>
 #include <interface/knlobj/converter.hpp>
+#include <string>
+#include <utility>
+#include <stdio>
 #include <SrvDevMgr/cdm.hpp>
 
-#undef LocalDebug
-#include <global/macro.hpp>
-#include <stdio>
-
+namespace {
+    
 u8 calc_checksum(char *name) {
     u8 sum = 0;
     for (int i = 0; i < 11; i++) {
@@ -34,111 +36,7 @@ inline bool name_equal(const String &a, const String &b) {
     return true;
 }
 
-struct CacheObj {
-    u32 sector;
-    u8 data[512];
-    bool dirty;
-};
-
-template<typename T>
-class SectorCache {
-    rtl::list<CacheObj> m_cache;
-    size_t m_max = 8;
-    
-    CacheObj* find(u32 sector) {
-        for (auto& e : m_cache) if (e.sector == sector) return &e;
-        return nullptr;
-    }
-    CacheObj* load(u32 sector) {
-        if (m_cache.get_size() >= m_max) {
-            CacheObj &it = *m_cache.begin();
-            if (it.dirty) disk_write(it.data, it.sector, 1);
-            m_cache.remove(&it);
-        }
-        CacheObj *e = m_cache.space_append();
-        new (e) CacheObj{sector, {}, false};
-        if (disk_read(&e->data, sector, 1) == (unsigned)-1) {
-            m_cache.remove(e);
-            return nullptr;
-        }
-        return e;
-    }
-    inline unsigned disk_read(void* b, u32 s, u32 c) { return static_cast<T *>(this)->disk_read(b, s, c); }
-    inline unsigned disk_write(void* b, u32 s, u32 c) { return static_cast<T *>(this)->disk_write(b, s, c); }
-protected:
-    SectorCache() = default;
-    ~SectorCache() {
-        for (auto &e : m_cache)
-        if (e.dirty) disk_write(e.data, e.sector, 1);
-    }
-
-    u8* sector(u32 sector, bool dirty = false) {
-        CacheObj* e = find(sector);
-        if (!e) e = load(sector);
-        if (e && dirty) e->dirty = true;
-        return e ? e->data : nullptr;
-    }
-
-    void flush() {
-        for (auto &e : m_cache) {
-            if (e.dirty) {
-                disk_write(e.data, e.sector, 1);
-                e.dirty = false;
-            }
-        }
-    }
-
-    void invalidate(u32 sector) {
-        for (auto &it : m_cache)
-        if (it.sector == sector) {
-            if (it.dirty) disk_write(it.data, it.sector, 1);
-            m_cache.remove(&it);
-            return;
-        }
-    }
-    void set_max_cache(size_t max) { m_max = max; }
-};
-
-template<typename T>
-class SectorView : public SectorCache<T> {
-    using SectorCache<T>::sector;
-    using SectorCache<T>::invalidate;
-    using SectorCache<T>::set_max_cache;
-
-    size_t sector_start;
-    size_t sector_count;
-
-    u32 sector_at (size_t offset) {
-        return offset / 512u + sector_start;
-    }
-protected:
-    rtl::pair<u8 *, bool>ptr(size_t offset) {
-        auto sec = sector_at(offset);
-        if (sec >= sector_start + sector_count) return {nullptr, true};
-        u32 off = offset % 512u;
-        return {sector(sec, true) + off, false};
-    }
-protected:
-    SectorView(): SectorCache<T>{} {}
-
-    void init(size_t start, size_t count, size_t max_cache = 4) {
-        sector_start = start;
-        sector_count = count;
-        set_max_cache(max_cache);
-    }
-    rtl::pair<u8, bool> get(size_t offset) {
-        auto [p, error] = ptr(offset);
-        return {(u8)(p ? *p : 0), error};
-    }
-    bool set(size_t offset, u8 v) {
-        auto [p, error] = ptr(offset);
-        if (error) return true;
-        else {
-            *p = v;
-            return false;
-        }
-    }
-};
+} // namespace 
 
 template<typename T>
 class FATTable : public SectorView<FATTable<T>> {
@@ -197,7 +95,7 @@ protected:
             if (!high && !low) {
                 set(offset, 0xFF);
                 set(offset + 1, 0xFF);
-                return {offset / 2, false};
+                return {static_cast<u16>(offset / 2), false};
             }
         }
     }
@@ -235,25 +133,28 @@ class ClusterView : public SectorCache<T> {
     inline u32 cluster_to_sector(u16 c) { return static_cast<T *>(this)->cluster_to_sector(c); }
     inline rtl::pair<u16, bool> get_fat(u16 cluster) { return static_cast<T *>(this)->get_fat(cluster); }
 
+    rtl::pair<u8 *, bool> ptr_of(u16 cluster, size_t offset, bool dirty) {
+        auto c = cluster_at(cluster, offset);
+        if (c == 1) return {0, true}; // invaild cluster
+        u32 off = offset % (cluster_size(c) * 512u);
+        return {sector(cluster_to_sector(c) + off / 512u, dirty) + off % 512, false};
+    }
+
 protected:
     ClusterView(): SectorCache<T>{} {}
 
     void init(size_t cache_size = 4) {
         set_max_cache(cache_size); 
     }
-    rtl::pair<u8 *, bool>ptr(u16 cluster, size_t offset) {
-        auto c = cluster_at(cluster, offset);
-        if (c == 1) return {0, true}; // invaild cluster
-        u32 off = offset % (cluster_size(c) * 512u);
-        return {sector(cluster_to_sector(c) + off / 512u, true) + off % 512, false};
-    }
+    rtl::pair<u8 *, bool>ptr(u16 cluster, size_t offset) { return ptr_of(cluster, offset, false); }
+    rtl::pair<u8 *, bool>ptr_mut(u16 cluster, size_t offset) { return ptr_of(cluster, offset, true); }
     rtl::pair<u8, bool> get(u16 cluster, size_t offset) {
         auto [p, err] = ptr(cluster, offset);
         if (err) return {0, true};
         return {*p, false};
     }
     bool set(u16 cluster, size_t offset, u8 v) {
-        auto [p, err] = ptr(cluster, offset);
+        auto [p, err] = ptr_mut(cluster, offset);
         if (err) return true;
         *p = v;
         return false;
@@ -262,228 +163,19 @@ protected:
         auto [p,e] = ptr(cluster, offset * sizeof(DIR));
         return {(DIR *)p, e};
     }
+    rtl::pair<DIR *, bool> dirptr_mut(u16 cluster, size_t offset) {
+        auto [p,e] = ptr_mut(cluster, offset * sizeof(DIR));
+        return {(DIR *)p, e};
+    }
 };
 
-template<typename T>
-class DirResolv : public ClusterView<DirResolv<T>> {
-protected:
-    using ClusterView<DirResolv<T>>::init;
-    using ClusterView<DirResolv<T>>::ptr;
-    using ClusterView<DirResolv<T>>::get;
-    using ClusterView<DirResolv<T>>::set;
-    using ClusterView<DirResolv<T>>::dirptr;
-
-    size_t rootdir_sec_start = 0;
-    size_t rootdir_sec_num = 0;
-
-    DIR root_entry{};
-
-    rtl::pair<DIR*, ifMatch> find_dir_entry(u16 cluster, String &&filename) {
-        u16 index = 0;
-        LocalDebugInfo(kout << filename << ' ' << cluster << '\n';)
-        while (cluster != 0 || index < 512) {
-            LocalDebugInfo(kout << '<' << cluster << ", " << index << ">\n";)
-        // this condition means if root dir, only tranvese 512 entries, 
-        // otherwise traverse until the end of cluster chain
-            auto situation = match_entry(cluster, index, filename);
-            switch (situation) {
-            case ifMatch::MatchOne:{
-                auto [p, err] = dirptr(cluster, index);
-                if (err) return {p, ifMatch::NoCluster};
-                else return {p, ifMatch::MatchOne};
-            } break;
-            case ifMatch::NotFound: {
-                // loop
-            } break;
-            case ifMatch::BrokenDir: {
-                return {nullptr, situation};
-            } break;
-            case ifMatch::NoCluster:
-            default: {
-                return {nullptr, situation};
-            } break;
-            }
-        }
-        return {nullptr, ifMatch::NotFound};
-    }
-
-    ifMatch match_entry(u16 cluster, u16& index, const String &filename) {
-        auto [entry, err] = dirptr(cluster, index);
-        if (err) return ifMatch::NoCluster;
-
-        auto is_LFN_entry = [](DIR* e) {
-            return (
-                e->LFN.attribute.dir == 1 && 
-                e->LFN.attribute.read_only == 1 && 
-                e->LFN.attribute.system == 1 &&
-                e->LFN.attribute.hidden == 1
-            );
-        };
-        
-        // LFN
-        if (is_LFN_entry(entry)) {
-            String long_name;
-            u8 checksum = 0;
-            
-            while (true) {
-                auto [e, err] = dirptr(cluster, index);
-                if (err) return ifMatch::NoCluster;
-                if (e->_8_3FN.name[0] == 0xE5) {
-                    index++;
-                    continue;
-                }
-                if (!is_LFN_entry(e)) break;
-                if (e->LFN.order_index & 0x40) {
-                    checksum = e->LFN.checksum;
-                }
-                for (int i = 0; i < 5; i++) {
-                    u16 ch = e->LFN.first_name[i];
-                    if (ch == 0) break;
-                    long_name += (ch < 0x80) ? static_cast<char>(ch) : '?';
-                }
-                for (int i = 0; i < 6; i++) {
-                    u16 ch = e->LFN.next_name[i];
-                    if (ch == 0) break;
-                    long_name += (ch < 0x80) ? static_cast<char>(ch) : '?';
-                }
-                for (int i = 0; i < 2; i++) {
-                    u16 ch = e->LFN.final_name[i];
-                    if (ch == 0) break;
-                    long_name += (ch < 0x80) ? static_cast<char>(ch) : '?';
-                }
-                index++;
-            }
-            
-            auto [sfn, err] = dirptr(cluster, index);
-            if (err) return ifMatch::NoCluster;
-            
-            if (calc_checksum(sfn->_8_3FN.name) != checksum) {
-                index++; // failed
-                return ifMatch::BrokenDir;
-            }
-            
-            if (name_equal(long_name, filename)) return ifMatch::MatchOne;
-            index++;
-            return ifMatch::NotFound;
-        }
-        
-        if (entry->_8_3FN.name[0] == 0x00 || entry->_8_3FN.name[0] == 0xE5) {
-            index++;
-            return ifMatch::NotFound;
-        }
-        
-        String short_name;
-        for (auto ch : entry->_8_3FN.name) {
-            if (ch == ' ') break;
-            short_name += ch;
-        }
-        if (entry->_8_3FN.ext[0] != ' ') {
-            short_name += '.';
-            for (auto ch : entry->_8_3FN.ext) {
-                if (ch == ' ') break;
-                short_name += ch;
-            }
-        }
-        
-        DebugInfo(
-        if (index < 8) {
-            kout << "[FAT] " << (int)index << " '";
-            for (auto ch : entry->_8_3FN.name) kout << ch;
-            kout << "' '";
-            for (auto ch : entry->_8_3FN.ext) kout << ch;
-            kout << "' attr=" << (int)(u8)entry->_8_3FN.attribute
-                 << " short='" << short_name << "' want='" << filename << "'\n";
-        }
-        )
-
-        if (name_equal(short_name, filename)) return ifMatch::MatchOne;
-        index++;
-        return ifMatch::NotFound;
-    }
-
-protected:
-    DirResolv(): ClusterView<DirResolv<T>>{} {}
-    ~DirResolv(){}
-    void init(size_t rootdir_start, size_t rootdir_size, size_t cache_size = 4) {
-        rootdir_sec_start = rootdir_start;
-        rootdir_sec_num = rootdir_size;
-
-        root_entry = DIR{};
-        root_entry._8_3FN.attribute.dir = 1;
-        root_entry._8_3FN.first_cluster_low = 0;
-
-        ClusterView<DirResolv<T>>::init(cache_size);
-    }
-
-    rtl::pair<u8 *, bool> cluster_ptr(u16 cluster, size_t offset) {
-        return ptr(cluster, offset);
-    }
-
-    void flush_clusters() { this->flush(); }
-
-    rtl::pair<DIR*, DirResolvException> resolv_dir(String path) {
-        path.get_word('\\');
-        if (path.empty()) {
-            LocalDebugInfo(kout << "Got!";)
-            return {&root_entry, DirResolvException::NoException};
-        }
-
-        auto [entry, err] = find_dir_entry(0u, path.get_word('\\'));
-        switch (err) {
-        case ifMatch::MatchOne: {
-            // done
-        } break;
-        case ifMatch::NotFound: {
-            LocalDebugInfo(kout << "No Such File\n!";)
-            return {nullptr, DirResolvException::FindFileFailed};
-        } break;
-        case ifMatch::NoCluster: {
-            LocalDebugInfo(kout << "No Such Cluster\n";)
-            return {nullptr, DirResolvException::ClusterMissFault};
-        } break;
-        case ifMatch::BrokenDir:
-        default: {
-            return {nullptr, DirResolvException::DirBrokenFault};
-        } break;
-        }
-
-        while (!path.empty()) {
-            LocalDebugInfo(kout << path << '\n';)
-            if (!(entry->_8_3FN.attribute.dir)) {
-                LocalDebugInfo(kout << "Not a Dir!";)
-                return {nullptr, DirResolvException::AsDirectoryFailed};
-            }
-            auto [next_entry, next_err] = find_dir_entry(
-                entry->_8_3FN.first_cluster_low,
-                path.get_word('\\')
-            );
-            if (next_err != ifMatch::MatchOne) {
-                LocalDebugInfo(kout << "No Such File!";)
-                return {nullptr, DirResolvException::FindFileFailed};
-            }
-            entry = next_entry;
-        }
-        LocalDebugInfo(kout << "Got!";)
-        return {entry, DirResolvException::NoException};
-    }
-public:
-    inline unsigned disk_read(void* b, u32 s, u32 c) { return static_cast<T *>(this)->disk_read(b, s, c); }
-    inline unsigned disk_write(void* b, u32 s, u32 c) { return static_cast<T *>(this)->disk_write(b, s, c); }
-    inline u32 cluster_to_sector(u16 c) { 
-        if (c == 0) return rootdir_sec_start;
-        if (c == 1) return (u32)-1; // invalid cluster
-        return static_cast<T *>(this)->cluster_to_sector(c); 
-    }
-    inline size_t cluster_size(u16 c) {
-        if (c == 0) return rootdir_sec_num;
-        if (c == 1) return 0; // invalid cluster
-        return static_cast<T *>(this)->cluster_size();
-    }
-    inline rtl::pair<u16, bool> get_fat(u16 cluster) { return static_cast<T *>(this)->get_fat(cluster); }
-};
+#include "dirresolve.hpp"
 
 class FAT16 final : public Cluster, public FATTable<FAT16>, public DirResolv<FAT16> {
 public:
+    static constexpr size_t fat_cache_sectors = 8;
+    static constexpr size_t data_cache_sectors = 16;
+
 // disk info
     LogicalDisk *part;
     unsigned sec_per_clu; // sectors num
@@ -504,6 +196,7 @@ public:
     unsigned cmd(unsigned, String, void *argv, unsigned argc) override;
 private:
     void set_filesystem_name(char *name);
+    bool new_entry(u16 parent, const String &name, bool is_dir, u16 *out_cluster);
 public:
     using FATTable<FAT16>::get_fat;
     u32 cluster_to_sector(u16 cluster);
@@ -518,3 +211,59 @@ public:
     MatchDegree touch(KernelObj *) override;
     void conv(KernelObj *) override;
 };
+
+namespace {
+
+String short_name(const DIR *e) {
+    String name;
+    for (auto ch : e->_8_3FN.name) {
+        if (ch == ' ') break;
+        name += ch;
+    }
+    if (e->_8_3FN.ext[0] != ' ') {
+        name += '.';
+        for (auto ch : e->_8_3FN.ext) {
+            if (ch == ' ') break;
+            name += ch;
+        }
+    }
+    return name;
+}
+
+u8 kind_of(const DIR *e) {
+    return e->_8_3FN.attribute.dir
+        ? static_cast<u8>(Cluster::FileKind::directory)
+        : static_cast<u8>(Cluster::FileKind::file);
+}
+
+bool make_83(const String &name, char out[11]) {
+    for (unsigned i = 0; i < 11; ++i) out[i] = ' ';
+
+    const char *s = name.c_str();
+    const unsigned n = name.length();
+
+    unsigned dot = n;
+    for (unsigned i = 0; i < n; ++i) if (s[i] == '.') dot = i;
+
+    unsigned k = 0;
+    for (unsigned i = 0; i < dot && k < 8; ++i) {
+        char c = s[i];
+        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+        if (c == ' ' || c == '.' || c == '\\' || c == ':' || c == '*' || c == '?') return false;
+        out[k++] = c;
+    }
+
+    if (dot < n) {
+        k = 8;
+        for (unsigned i = dot + 1; i < n && k < 11; ++i) {
+            char c = s[i];
+            if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+            if (c == ' ' || c == '.' || c == '\\' || c == ':' || c == '*' || c == '?') return false;
+            out[k++] = c;
+        }
+    }
+
+    return out[0] != ' ';
+}
+
+} // namespace

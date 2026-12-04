@@ -74,12 +74,16 @@ unsigned DLS::write(void *buf, CDMHandle *h, unsigned byte_offset, unsigned byte
     else return -1;
 }
 
-unsigned DLS::create(CDMHandle *, String){
-    return (unsigned)-1;
+unsigned DLS::create(CDMHandle *h, String s){
+    if (auto d = search_disk(h);d)
+    return d->create(s);
+    else return (unsigned)-1;
 }
 
-unsigned DLS::del(CDMHandle *, String){
-    return (unsigned)-1;
+unsigned DLS::del(CDMHandle *h, String s){
+    if (auto d = search_disk(h);d)
+    return d->delet(s);
+    else return (unsigned)-1;
 }
 
 rtl::array<Cluster::entry> DLS::list(CDMHandle *h){
