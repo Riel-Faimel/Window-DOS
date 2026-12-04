@@ -1,6 +1,10 @@
 #include "vga.hpp"
 
-#define DisplayAttribute 0xF0
+// 注意：属性字节 bit7 是 blink 位。0xF0 会把 bit7 置 1，真机 VGA（默认使能
+// 属性控制器的 blink）会让所有字符以约 1.9Hz 明灭，看起来像屏幕在反复清屏；
+// 模拟器通常不实现 blink，所以在 QEMU 里看不出来。
+// 0x70 = 前景黑(0) + 背景浅灰(7)，blink=0。
+#define DisplayAttribute 0x70
 #define NewlineWithCarriage true
 #define BackWithSpace true
 
