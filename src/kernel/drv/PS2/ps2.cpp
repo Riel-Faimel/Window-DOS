@@ -1,7 +1,15 @@
 #pragma GCC optimize("Os")
+#include <global/macro.hpp>
 #include "_ps2.hpp"
 #include <SrvDevMgr/SDM.hpp>
 extern "C" void ps2_handler();
+
+// 被打断现场的 eax / eip / cs，由 ps2_asm.asm 写入（调试用）
+extern "C" {
+    unsigned ps2_saved_eax = 0;
+    unsigned ps2_saved_eip = 0;
+    unsigned ps2_saved_cs = 0;
+}
 
 bool init(){
     unsigned time_count = 0;
@@ -65,6 +73,11 @@ ps2::ps2() {
 void ps2::ps2_handler_c(){
     u8 status = inb(CMD);
     u8 data = inb(DATA);
+    LocalDebugInfo(
+        kout << "\n[K" << (int)status << ":" << (int)data
+             << " cs:eip=" << (int)ps2_saved_cs << ":" << (int)ps2_saved_eip
+             << " eax=" << (int)ps2_saved_eax << "]";
+    )
     if (status & 0x20) self->mouse_buffer.push(data);
     else self->buffer.push(data);
 }

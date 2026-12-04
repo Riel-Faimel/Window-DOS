@@ -1,5 +1,7 @@
+#include <global/macro.hpp>
 #include "syscall.hpp"
 #include <WM/wm.hpp>
+#include <SrvDevMgr/DLS.hpp>
 
 SYSCALL_ENTRY(renewDOSsyscall, 0x2f, renewDOS_entry, NativeEax)
 
@@ -11,6 +13,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
             args.error = true;
             break;
         }
+        LocalDebugInfo(kout << "[T" << (int)str[0] << "]";)
         kout << str;
     } break;
 
@@ -33,7 +36,6 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
 
         auto *win = window_manager.sdm_open(String{name});
         if (!win) {
-            if (win) window_manager.close(win);
             args.error = true;
             break;
         }
@@ -48,6 +50,63 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
             break;
         }
         args.ret = sdm->read(*win, buf, static_cast<unsigned>(args.arg2));
+        LocalDebugInfo(if (args.ret) kout << "[S" << (int)args.ret << "]";)
+    } break;
+
+    case 0x05: { // cluster open: arg0 = path -> CDMHandle *
+        auto *path = reinterpret_cast<const char *>(args.arg0);
+        if (!driverletterspace || !path) {
+            args.error = true;
+            break;
+        }
+
+        auto *win = window_manager.cdm_open(String{path});
+        if (!win) {
+            args.error = true;
+            break;
+        }
+        args.ret = reinterpret_cast<size_t>(win);
+    } break;
+
+    case 0x06: { // cluster read: arg0 = handle, arg1 = buf, arg2 = offset, arg3 = count
+        auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
+        auto *buf = reinterpret_cast<void *>(args.arg1);
+        if (!win || !buf || !driverletterspace) {
+            args.error = true;
+            break;
+        }
+
+        const unsigned got = driverletterspace->read(
+            buf,
+            win,
+            static_cast<unsigned>(args.arg2),
+            static_cast<unsigned>(args.arg3)
+        );
+        if (got == static_cast<unsigned>(-1)) {
+            args.error = true;
+            break;
+        }
+        args.ret = got;
+    } break;
+
+    case 0x07: { // stream close: arg0 = SDMHandle *
+        auto *win = reinterpret_cast<SDMHandle *>(args.arg0);
+        if (!win) {
+            args.error = true;
+            break;
+        }
+        window_manager.close(win);
+        args.ret = 0;
+    } break;
+
+    case 0x08: { // cluster close: arg0 = CDMHandle *
+        auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
+        if (!win) {
+            args.error = true;
+            break;
+        }
+        window_manager.close(win);
+        args.ret = 0;
     } break;
 
     default:

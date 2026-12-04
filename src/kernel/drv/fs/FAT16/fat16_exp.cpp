@@ -95,6 +95,13 @@ HotFunc
 unsigned FAT16::read(void *buf, unsigned h, unsigned byte, unsigned count) {
     u16 handle = ((FileInfo *)(h))->su_start;
     if (handle == 0 || handle == 1) return -1;
+
+    // 按目录项里的文件大小裁剪：读不会越过文件本身，
+    // 调用方按返回的字节数判断还有没有内容
+    const unsigned file_size = static_cast<unsigned>(((FileInfo *)(h))->su_num);
+    if (byte >= file_size) return 0;
+    if (count > file_size - byte) count = file_size - byte;
+
     auto total_sector_skip_num = byte / bytes_per_sector;
     auto in_sector_bytes_skip_num = byte % bytes_per_sector;
 

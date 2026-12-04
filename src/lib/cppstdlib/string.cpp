@@ -221,34 +221,33 @@ unsigned String::find(const char *s) const{
 }
 
 rtl::array<String> String::split(const String &delimiter) const {
-    unsigned count = 1;
-    for(unsigned i = 0;i <= len - delimiter.len;i++){
-        bool found = true;
-        for(unsigned j = 0;j < delimiter.len;j++){
-            if(data[i + j] != delimiter.data[j]){
-                found = false;
-                break;
-            }
-        }
-        if(found)count++;
+    rtl::array<String> result{};
+
+    // 空分隔符、或分隔符比整串还长：整串就是唯一一段
+    if (delimiter.len == 0 || delimiter.len > len) {
+        result.append(*this);
+        return result;
     }
-    rtl::array<String> result{count};
-    unsigned index = 0;
+
     unsigned start = 0;
-    for(unsigned i = 0;i <= len - delimiter.len;i++){
+    unsigned i = 0;
+    while (i + delimiter.len <= len) {
         bool found = true;
-        for(unsigned j = 0;j < delimiter.len;j++){
-            if(data[i + j] != delimiter.data[j]){
+        for (unsigned j = 0; j < delimiter.len; j++) {
+            if (data[i + j] != delimiter.data[j]) {
                 found = false;
                 break;
             }
         }
-        if(found){
-            result[index++] = substr(start, i - start);
+        if (found) {
+            result.append(substr(start, i - start));
             start = i + delimiter.len;
+            i = start;
+        } else {
+            ++i;
         }
     }
-    result[index] = substr(start, len - start);
+    result.append(substr(start, len - start));
     return result;
 }
 rtl::array<String> String::split(const char *delimiter) const {

@@ -1,6 +1,7 @@
 #include "ps2.hpp"
 #include <port>
 #include <stdio>
+#include <global/macro.hpp>
 #include <id/id.hpp>
 #include <interface/hardev/drvhead.hpp>
 #include <interface/knlobj/knlobj.hpp>
@@ -64,6 +65,7 @@ class KBStream : public Stream {
     void refill() {
         u8 tmp[8];
         const unsigned got = kb.take(tmp, 0, sizeof tmp);
+        LocalDebugInfo(if (got) kout << "[R" << (int)got << ":" << (int)tmp[0] << "]";)
         for (unsigned i = 0; i < got; ++i) {
             for (auto &s : slots) {
                 if (s.used && s.q.size() < slot_cap) s.q.push(tmp[i]);
@@ -108,6 +110,7 @@ public:
         auto *out = static_cast<u8 *>(buf);
         unsigned got = 0;
         while (got < num && !s.q.empty()) out[got++] = s.q.pop();
+        LocalDebugInfo(if (got) kout << "[P" << (int)got << ":" << (int)out[0] << "]";)
         return got;
     }
 

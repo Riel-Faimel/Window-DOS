@@ -22,8 +22,6 @@ void LoaderMain(){
         public:
             ClusterDeviceManager cdm{};
             StreamDeviceManager sdm{};
-            PeripheralDeviceSpace pds{};
-            KernelObjectManager kom{};
             KernelModule kernelmodule;
             SysVM svm;
         } renew_DOS;

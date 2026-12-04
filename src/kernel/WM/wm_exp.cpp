@@ -75,6 +75,9 @@ CDMHandle *WindowManager::cdm_open(String path) {
 void WindowManager::close(CDMHandle *h) {
     if (!h) return;
 
+    // 先关文件系统的句柄，再摘链表，否则每次 open 都会泄漏一个 FS 句柄
+    if (driverletterspace) driverletterspace->close(h);
+
     void *id = h->id_;
     h->id_ = nullptr;
     remove(id);
