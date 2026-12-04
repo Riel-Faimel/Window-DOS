@@ -215,10 +215,15 @@ rtl::array<Cluster::entry> FAT16::list(unsigned h) {
     auto *fi = reinterpret_cast<FileInfo *>(h);
     if (!fi) return out;
 
-    if (fi->kind != static_cast<u8>(Cluster::FileKind::directory)) {
-        out.append({fi->name, static_cast<size_t>(fi->su_num), Cluster::FileKind::file});
-        return out;
-    }
+    const bool is_dir = fi->kind == static_cast<u8>(Cluster::FileKind::directory);
+
+    out.append({
+        fi->name,
+        static_cast<size_t>(fi->su_num),
+        is_dir ? Cluster::FileKind::directory : Cluster::FileKind::file
+    });
+
+    if (!is_dir) return out;
 
     const u16 first = static_cast<u16>(fi->su_start);
     for (u16 index = 0; ; ++index) {

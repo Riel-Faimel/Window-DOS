@@ -5,6 +5,16 @@
 
 SYSCALL_ENTRY(renewDOSsyscall, 0x2f, renewDOS_entry, NativeEax)
 
+namespace {
+
+struct cluster_entry {
+    char name[40];
+    unsigned size;
+    unsigned kind;
+};
+
+}
+
 void renewDOSsyscall::handle(SyscallArgs &args) {
     switch (args.number) {
     case 0x01: { // print
@@ -89,7 +99,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         args.ret = got;
     } break;
 
-    case 0x07: {
+    case 0x07: { // sdm close
         auto *win = reinterpret_cast<SDMHandle *>(args.arg0);
         if (!win) {
             args.error = true;
@@ -99,7 +109,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         args.ret = 0;
     } break;
 
-    case 0x08: {
+    case 0x08: { // clu close
         auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
         if (!win) {
             args.error = true;
@@ -109,7 +119,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         args.ret = 0;
     } break;
 
-    case 0x09: {
+    case 0x09: { // clu write
         auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
         auto *buf = reinterpret_cast<void *>(args.arg1);
         if (!win || !buf || !driverletterspace) {
@@ -128,6 +138,31 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
             break;
         }
         args.ret = put;
+    } break;
+
+    case 0x0A: {
+        auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
+        auto *out = reinterpret_cast<cluster_entry *>(args.arg1);
+        const unsigned max = static_cast<unsigned>(args.arg2);
+        if (!win || !out || !max || !driverletterspace) {
+            args.error = true;
+            break;
+        }
+
+        auto items = driverletterspace->list(win);
+        unsigned n = 0;
+        for (auto &e : items) {
+            if (n == max) break;
+
+            unsigned i = 0;
+            for (; i + 1 < sizeof out[n].name && i < e.name.length(); ++i)
+                out[n].name[i] = e.name.c_str()[i];
+            out[n].name[i] = '\0';
+            out[n].size = static_cast<unsigned>(e.size);
+            out[n].kind = static_cast<unsigned>(e.kind);
+            ++n;
+        }
+        args.ret = items.size();
     } break;
 
     default:
