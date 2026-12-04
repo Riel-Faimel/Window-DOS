@@ -1,11 +1,4 @@
 #include "kernel.hpp"
-#include <global/init.hpp>
-
-#ifdef COMDebug
-InitPriority(init_order::stream) ostream kout{&comout};
-#else
-InitPriority(init_order::stream) ostream kout{&vgatextout};
-#endif
 
 __attribute__((optimize("O0"), noreturn))
 void LoaderMain(){

@@ -1,4 +1,5 @@
 #include <stdio>
+#include <global/init.hpp>
 
 namespace {
 
@@ -109,3 +110,11 @@ void ostream::hex(unsigned i) {
 void ostream::hex(int i) {
     hex(static_cast<unsigned>(i));
 }
+
+#ifdef COMDebug
+#include <drv/com/com.hpp>
+InitPriority(init_order::stream) ostream kout{&comout};
+#else
+#include <drv/screen/screen_srv.hpp>
+InitPriority(init_order::stream) ostream kout{&vgatextout};
+#endif
