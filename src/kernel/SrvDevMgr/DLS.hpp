@@ -97,7 +97,7 @@ public:
      * creat/del(Window, String path) for files or folders, 
      * folder as file in this way
      */
-    unsigned create(CDMHandle *, String);
+    unsigned create(CDMHandle *, String, u32 attr = 0);
     unsigned del(CDMHandle *, String);
     const Cluster::EntryList *list(CDMHandle *);
     unsigned cmd(CDMHandle *, unsigned, String, void *argv, unsigned argc);

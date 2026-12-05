@@ -97,7 +97,7 @@ public:
         return 0;
     }
 
-    void send(void *, unsigned, unsigned) override {}   // 键盘只读
+    unsigned send(void *, unsigned, unsigned) override { return 0; }
 
     unsigned get(void *buf, unsigned handle, unsigned num) override {
         if (!buf || num == 0 || handle == 0 || handle > slots.size()) return 0;

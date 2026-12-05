@@ -1,6 +1,7 @@
 #include <global/type.hpp>
 #include <HL/utility>
 #include <string>
+namespace {
 
 template<typename T>
 class DirResolv : public ClusterView<DirResolv<T>> {
@@ -17,52 +18,6 @@ protected:
 
     DIR root_entry{};
 
-    struct LongName {
-        char text[256];
-        unsigned used = 0;
-        bool any = false;
-        u8 sum = 0;
-
-        void reset() {
-            used = 0;
-            any = false;
-            sum = 0;
-            text[0] = '\0';
-        }
-
-        bool empty() const { return !any; }
-        u8 checksum() const { return sum; }
-        const char *c_str() const { return text; }
-
-        void feed(DIR *e) {
-            const unsigned order = e->LFN.order_index & 0x1F;
-            if (!order || order > 19) return;
-
-            const unsigned base = (order - 1) * 13;
-            if (base + 13 >= sizeof text) return;
-
-            const u16 *chunks[3] = { e->LFN.first_name, e->LFN.next_name, e->LFN.final_name };
-            const unsigned lens[3] = { 5, 6, 2 };
-
-            unsigned at = base;
-            bool stop = false;
-            for (unsigned c = 0; c < 3; ++c) {
-                for (unsigned i = 0; i < lens[c]; ++i) {
-                    const u16 code = chunks[c][i];
-                    if (stop) continue;
-                    if (code == 0 || code == 0xFFFF) { stop = true; continue; }
-                    text[at++] = (code < 0x80) ? static_cast<char>(code) : '?';
-                }
-            }
-
-            if (at > used) {
-                used = at;
-                text[used] = '\0';
-            }
-            if (e->LFN.order_index & 0x40) sum = e->LFN.checksum;
-            any = true;
-        }
-    };
 
     rtl::pair<DIR*, ifMatch> find_dir_entry(u16 cluster, String &&filename) {
         u16 index = 0;
@@ -71,12 +26,16 @@ protected:
 
     rtl::pair<DIR*, ifMatch> find_dir_entry_at(u16 cluster, String &&filename, u16 &index) {
         index = 0;
+
+        const _83Name want83{filename};
+        const LFN want{filename};
+
         LocalDebugInfo(kout << filename << ' ' << cluster << '\n';)
         while (cluster != 0 || index < 512) {
             LocalDebugInfo(kout << '<' << cluster << ", " << index << ">\n";)
         // this condition means if root dir, only tranvese 512 entries, 
         // otherwise traverse until the end of cluster chain
-            auto situation = match_entry(cluster, index, filename);
+            auto situation = match_entry(cluster, index, want83, want);
             switch (situation) {
             case ifMatch::MatchOne:{
                 auto [p, err] = dirptr(cluster, index);
@@ -98,7 +57,7 @@ protected:
         return {nullptr, ifMatch::NotFound};
     }
 
-    ifMatch match_entry(u16 cluster, u16& index, const String &filename) {
+    ifMatch match_entry(u16 cluster, u16& index, const _83Name &want83, const LFN &want) {
         auto [entry, err] = dirptr(cluster, index);
         if (err) return ifMatch::NoCluster;
 
@@ -114,7 +73,7 @@ protected:
 
         // LFN
         if (is_LFN_entry(entry)) {
-            LongName long_name;
+            LFN long_name;
 
             while (true) {
                 auto [e, err] = dirptr(cluster, index);
@@ -132,31 +91,21 @@ protected:
             if (sfn_head == 0xE5) return ifMatch::NotFound;
 
             LocalDebugInfo(
-                kout << "[LFN] '" << long_name.c_str() << "' vs '" << filename
+                kout << "[LFN] '" << static_cast<String>(long_name) << "' vs '"
+                     << static_cast<String>(want)
                      << "' sum=" << (int)long_name.checksum()
-                     << '/' << (int)calc_checksum(sfn->_8_3FN.name) << '\n';
+                     << '/' << (int)_83Name{sfn}.checksum() << '\n';
             )
 
             if (!long_name.empty() &&
-                long_name.checksum() == calc_checksum(sfn->_8_3FN.name) &&
-                name_equal(String{long_name.c_str()}, filename))
+                long_name.checksum() == _83Name{sfn}.checksum() &&
+                long_name == want)
                 return ifMatch::MatchOne;
 
             return ifMatch::NotFound;
         }
         
-        String short_name;
-        for (auto ch : entry->_8_3FN.name) {
-            if (ch == ' ') break;
-            short_name += ch;
-        }
-        if (entry->_8_3FN.ext[0] != ' ') {
-            short_name += '.';
-            for (auto ch : entry->_8_3FN.ext) {
-                if (ch == ' ') break;
-                short_name += ch;
-            }
-        }
+        const String short_name = static_cast<String>(_83Name{entry});
         
         DebugInfo(
         if (index < 8) {
@@ -165,11 +114,11 @@ protected:
             kout << "' '";
             for (auto ch : entry->_8_3FN.ext) kout << ch;
             kout << "' attr=" << (int)(u8)entry->_8_3FN.attribute
-                 << " short='" << short_name << "' want='" << filename << "'\n";
+                 << " short='" << short_name << "' want='" << static_cast<String>(want83) << "'\n";
         }
         )
 
-        if (name_equal(short_name, filename)) return ifMatch::MatchOne;
+        if (_83Name{entry} == want83) return ifMatch::MatchOne;
         index++;
         return ifMatch::NotFound;
     }
@@ -288,3 +237,5 @@ public:
     inline rtl::pair<u16, bool> get_fat(u16 cluster) { return static_cast<T *>(this)->get_fat(cluster); }
     inline bool grow(u16 &head, unsigned need) { return static_cast<T *>(this)->grow(head, need); }
 };
+
+}

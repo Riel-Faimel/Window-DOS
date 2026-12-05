@@ -306,17 +306,8 @@ const Cluster::EntryList *DLS::list(CDMHandle *h){
 
     if (!find_handle(h->clu_id, h->clu_handle)) return nullptr;
 
-    Cluster::EntryList probe;
-    const unsigned need = d->list(h->clu_handle, probe);
-    if (need == (unsigned)-1) return nullptr;
-
     Listing *l = lists.space_append();
-    new (l) Listing{h->clu_id, h->clu_handle, Cluster::EntryList{need}};
-
-    if (d->list(h->clu_handle, l->entries) == (unsigned)-1) {
-        lists.remove(l);
-        return nullptr;
-    }
+    new (l) Listing{h->clu_id, h->clu_handle, d->list(h->clu_handle)};
 
     return &l->entries;
 }
@@ -352,10 +343,10 @@ size_t DLS::drop(size_t bytes_num){
     return done;
 }
 
-unsigned DLS::create(CDMHandle *h, String s){
+unsigned DLS::create(CDMHandle *h, String s, u32 attr){
     if (!h) return (unsigned)-1;
     if (auto d = search_disk(h);d) {
-        const unsigned re = d->create(s);
+        const unsigned re = d->create(s, attr);
         if (!re) invalidate(d, h->clu_id, s);
         return re;
     }

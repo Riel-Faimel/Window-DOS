@@ -6,7 +6,7 @@ namespace {
 
 struct cluster_entry {
     unsigned size;
-    unsigned kind;
+    unsigned attr;
     unsigned name_len;
     char name[];
 
@@ -157,7 +157,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
 
             auto *rec = reinterpret_cast<cluster_entry *>(out + used);
             rec->size = static_cast<unsigned>(e.size);
-            rec->kind = static_cast<unsigned>(e.kind);
+            rec->attr = e.attr;
             rec->name_len = len;
 
             char *name = out + used + sizeof(cluster_entry);
@@ -167,6 +167,40 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
             used += step;
         }
         args.ret = items->size();
+    } break;
+    case syscall::re::cluster_create:
+    case syscall::re::cluster_delete: {
+        auto *path = reinterpret_cast<const char *>(args.arg0);
+        if (!driverletterspace || !path) {
+            args.error = true;
+            break;
+        }
+
+        String full{path};
+        auto part = full.split(':');
+        if (part.size() < 2 || part[0].length() != 1) {
+            args.error = true;
+            break;
+        }
+
+        String root = part[0];
+        root.append(':');
+        root.append('\\');
+
+        auto *win = window_manager.cdm_open(root);
+        if (!win) {
+            args.error = true;
+            break;
+        }
+
+        const unsigned re = (args.number == syscall::re::cluster_create)
+            ? driverletterspace->create(win, part[1], static_cast<u32>(args.arg1))
+            : driverletterspace->del(win, part[1]);
+
+        window_manager.close(win);
+
+        args.ret = re;
+        args.error = re != 0;
     } break;
     default: {
         args.error = true;

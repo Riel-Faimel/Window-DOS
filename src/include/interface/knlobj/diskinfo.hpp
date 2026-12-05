@@ -34,7 +34,7 @@ struct FileInfo : DiskInfo {
     u32 xattr1;
     u32 xattr2;
 
-    u8 kind = 0;
+    u32 attr = 0;
     u16 dir_cluster = 0;
     u16 dir_index = 0;
 };

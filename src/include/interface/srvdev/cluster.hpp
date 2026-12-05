@@ -7,23 +7,21 @@
 
 class Cluster {
 public:
-    enum class FileKind : u8 {
-        file      = 0,
-        directory = 1,
+    enum Attribute : u32 {
+        attr_read_only = 0x01,
+        attr_hidden    = 0x02,
+        attr_system    = 0x04,
+        attr_directory = 0x10,
     };
 
     struct entry {
         String name;
         size_t size;
-        FileKind kind;
-        /**
-         * TODO:
-         * filled here for more information
-         */
+        u32 attr;
     };
 
     virtual ~Cluster() = default;
-    virtual unsigned create(String) = 0;
+    virtual unsigned create(String, u32 attr = 0) = 0;
     virtual unsigned delet(String) = 0;
 
     virtual unsigned open(String) = 0;
@@ -37,7 +35,7 @@ public:
      * for file, list itself name and attribute
      */
     using EntryList = rtl::static_array<entry>;
-    virtual unsigned list(unsigned, EntryList &) = 0;
+    virtual EntryList list(unsigned) = 0;
 
     virtual void *mmap(unsigned, void *) = 0;
     virtual unsigned cmd(unsigned, String, void *argv, unsigned argc) = 0;

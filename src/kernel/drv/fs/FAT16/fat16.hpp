@@ -1,5 +1,6 @@
 #include "fat_struc.hpp"
 #include "cache.hpp"
+#include "filename.hpp"
 #undef LocalDebug
 #include <global/macro.hpp>
 #include <global/new.hpp>
@@ -12,83 +13,6 @@
 #include <SrvDevMgr/dls.hpp>
 
 namespace {
-    
-u8 calc_checksum(char *name) {
-    u8 sum = 0;
-    for (int i = 0; i < 11; i++) {
-        sum = ((sum & 1) ? 0x80 : 0) + (sum >> 1) + name[i];
-    }
-    return sum;
-}
-
-inline bool name_equal(const String &a, const String &b) {
-    if (a.length() != b.length()) return false;
-
-    const char *pa = a.c_str();
-    const char *pb = b.c_str();
-    for (unsigned i = 0; i < a.length(); ++i) {
-        char ca = pa[i];
-        char cb = pb[i];
-        if (ca >= 'a' && ca <= 'z') ca = static_cast<char>(ca - 'a' + 'A');
-        if (cb >= 'a' && cb <= 'z') cb = static_cast<char>(cb - 'a' + 'A');
-        if (ca != cb) return false;
-    }
-    return true;
-}
-
-String short_name(const DIR *e) {
-    String name;
-    for (auto ch : e->_8_3FN.name) {
-        if (ch == ' ') break;
-        name += ch;
-    }
-    if (e->_8_3FN.ext[0] != ' ') {
-        name += '.';
-        for (auto ch : e->_8_3FN.ext) {
-            if (ch == ' ') break;
-            name += ch;
-        }
-    }
-    return name;
-}
-
-u8 kind_of(const DIR *e) {
-    return e->_8_3FN.attribute.dir
-        ? static_cast<u8>(Cluster::FileKind::directory)
-        : static_cast<u8>(Cluster::FileKind::file);
-}
-
-bool make_83(const String &name, char out[11]) {
-    for (unsigned i = 0; i < 11; ++i) out[i] = ' ';
-
-    const char *s = name.c_str();
-    const unsigned n = name.length();
-
-    unsigned dot = n;
-    for (unsigned i = 0; i < n; ++i) if (s[i] == '.') dot = i;
-
-    unsigned k = 0;
-    for (unsigned i = 0; i < dot && k < 8; ++i) {
-        char c = s[i];
-        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-        if (c == ' ' || c == '.' || c == '\\' || c == ':' || c == '*' || c == '?') return false;
-        out[k++] = c;
-    }
-
-    if (dot < n) {
-        k = 8;
-        for (unsigned i = dot + 1; i < n && k < 11; ++i) {
-            char c = s[i];
-            if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-            if (c == ' ' || c == '.' || c == '\\' || c == ':' || c == '*' || c == '?') return false;
-            out[k++] = c;
-        }
-    }
-
-    return out[0] != ' ';
-}
-
-} // namespace 
 
 template<typename T>
 class FATTable : public SectorView<FATTable<T>> {
@@ -306,6 +230,7 @@ public:
     Chain chain(u16 head) { return Chain(this, head); }
 };
 
+
 #include "dirresolve.hpp"
 
 class FAT16 final : public Cluster, public FATTable<FAT16>, public DirResolv<FAT16> {
@@ -325,14 +250,14 @@ public:
     unsigned write(void *, unsigned, unsigned, unsigned) override;
     unsigned open(String filename) override;
     unsigned close(unsigned ) override;
-    unsigned create(String) override;
+    unsigned create(String, u32 attr = 0) override;
     unsigned delet(String) override;
     void *mmap(unsigned, void *) override;
-    unsigned list(unsigned, EntryList &) override;
+    EntryList list(unsigned) override;
     unsigned cmd(unsigned, String, void *argv, unsigned argc) override;
 private:
     void set_filesystem_name(char *name);
-    bool new_entry(u16 parent, const String &name, bool is_dir, u16 *out_cluster);
+    bool new_entry(u16 parent, const String &name, u32 attr, u16 *out_cluster);
 public:
     using FATTable<FAT16>::get_fat;
     using FATTable<FAT16>::grow;
@@ -348,3 +273,5 @@ public:
     MatchDegree touch(KernelObj *) override;
     void conv(KernelObj *) override;
 };
+
+} // namespace

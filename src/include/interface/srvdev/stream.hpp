@@ -15,7 +15,7 @@ public:
      *
      * get 返回实际读到的字节数（0 = 现在没有数据）。
      */
-    virtual void send(void *, unsigned, unsigned) = 0;
+    virtual unsigned send(void *, unsigned, unsigned) = 0;
     virtual unsigned get(void *, unsigned, unsigned) = 0;
 
     virtual void control() = 0;

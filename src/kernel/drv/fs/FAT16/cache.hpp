@@ -1,6 +1,7 @@
 #include <global/type.hpp>
 #include <HL/list>
 #include <HL/utility>
+namespace {
 
 struct CacheObj {
     u32 sector;
@@ -117,3 +118,5 @@ protected:
         }
     }
 };
+
+}
