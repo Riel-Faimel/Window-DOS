@@ -294,14 +294,19 @@ unsigned FAT16::list(unsigned h, EntryList &out) {
     if (!fi) return (unsigned)-1;
 
     const bool is_dir = fi->kind == static_cast<u8>(Cluster::FileKind::directory);
+    const bool sizing = out.capacity() == 0;
 
-    out.append({
-        fi->name,
-        static_cast<size_t>(fi->su_num),
-        is_dir ? Cluster::FileKind::directory : Cluster::FileKind::file
-    });
+    unsigned need = 1;
 
-    if (!is_dir) return out.size();
+    if (!sizing) {
+        out.append({
+            fi->name,
+            static_cast<size_t>(fi->su_num),
+            is_dir ? Cluster::FileKind::directory : Cluster::FileKind::file
+        });
+    }
+
+    if (!is_dir) return need;
 
     const u16 first = static_cast<u16>(fi->su_start);
     LongName long_name;
@@ -317,20 +322,24 @@ unsigned FAT16::list(unsigned h, EntryList &out) {
         if (attr == 0x0F) { long_name.feed(e); continue; }
         if (attr & 0x08) { long_name.reset(); continue; }
 
-        String name = short_name(e);
-        if (!long_name.empty() && long_name.checksum() == calc_checksum(e->_8_3FN.name))
-            name = String{long_name.c_str()};
+        ++need;
+
+        if (!sizing && !out.full()) {
+            String name = short_name(e);
+            if (!long_name.empty() && long_name.checksum() == calc_checksum(e->_8_3FN.name))
+                name = String{long_name.c_str()};
+
+            out.append({
+                name,
+                (attr & 0x10) ? 0u : e->_8_3FN.file_size,
+                (attr & 0x10) ? Cluster::FileKind::directory : Cluster::FileKind::file
+            });
+        }
+
         long_name.reset();
-
-        if (out.full()) break;
-
-        out.append({
-            name,
-            (attr & 0x10) ? 0u : e->_8_3FN.file_size,
-            (attr & 0x10) ? Cluster::FileKind::directory : Cluster::FileKind::file
-        });
     }
-    return out.size();
+
+    return need;
 }
 
 unsigned FAT16::cmd(unsigned cmd_id, String param, void *, unsigned ){

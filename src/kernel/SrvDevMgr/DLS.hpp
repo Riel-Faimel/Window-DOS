@@ -32,6 +32,7 @@ class DLS {
     unsigned did_count = 1;
 
     static constexpr unsigned seg_bytes = 1024;
+    static constexpr unsigned cache_cap = 16;
 
     struct Seg {
         unsigned index;
@@ -46,6 +47,7 @@ class DLS {
         unsigned clu_handle;
         String path;
         unsigned refs;
+        unsigned stamp;
         rtl::array<Seg *> segs;
     };
 
@@ -57,6 +59,7 @@ class DLS {
 
     rtl::list<File> files;
     rtl::list<Listing> lists;
+    unsigned stamp_counter = 0;
 
     File *find_handle(unsigned, unsigned);
     File *find_path(unsigned, const String &);
@@ -66,6 +69,7 @@ class DLS {
     bool write_back(Cluster *, File &);
     void free_segs(File &);
     void release(Cluster *, File &);
+    void evict_idle();
     bool acquire(Cluster *, unsigned, const String &, unsigned &);
     void invalidate(Cluster *, unsigned, const String &);
     void clear_lists();

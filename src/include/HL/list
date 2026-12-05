@@ -75,10 +75,21 @@ public:
 protected:
     Node *m_head = nullptr;
     Node *m_tail = nullptr;
+    Node *m_free = nullptr;
     size_t m_size = 0;
 
-    static Node *make_node() {
-        return new Node;
+    // 回收节点复用：摘下来的节点不还给堆，挂到 m_free，下一次 append 直接取
+    Node *make_node() {
+        if (!m_free) return new Node;
+
+        Node *node = m_free;
+        m_free = m_free->next;
+        return node;
+    }
+
+    void recycle_node(Node *node) {
+        node->next = m_free;
+        m_free = node;
     }
 
     // 把 new_node 接到尾部
@@ -111,10 +122,10 @@ protected:
         --m_size;
     }
 
-    // 析构元素 + 释放节点
+    // 析构元素 + 回收节点
     void destroy_node(Node *node) {
         bits::destroy_at(node->data());
-        delete node;
+        recycle_node(node);
     }
 
     template<typename... Args>
@@ -161,13 +172,23 @@ public:
     }
 
     list(list &&other) noexcept
-    : m_head{other.m_head}, m_tail{other.m_tail}, m_size{other.m_size} {
+    : m_head{other.m_head}, m_tail{other.m_tail},
+      m_free{other.m_free}, m_size{other.m_size} {
         other.m_head = nullptr;
         other.m_tail = nullptr;
+        other.m_free = nullptr;
         other.m_size = 0;
     }
 
-    ~list() { clear(); }
+    ~list() {
+        clear();
+
+        while (m_free) {
+            Node *next = m_free->next;
+            delete m_free;
+            m_free = next;
+        }
+    }
 
     list &operator=(const list &other) {
         if (this != &other) {
@@ -180,11 +201,20 @@ public:
     list &operator=(list &&other) noexcept {
         if (this != &other) {
             clear();
+
+            while (m_free) {
+                Node *next = m_free->next;
+                delete m_free;
+                m_free = next;
+            }
+
             m_head = other.m_head;
             m_tail = other.m_tail;
+            m_free = other.m_free;
             m_size = other.m_size;
             other.m_head = nullptr;
             other.m_tail = nullptr;
+            other.m_free = nullptr;
             other.m_size = 0;
         }
         return *this;
@@ -327,7 +357,9 @@ public:
         Node *current = m_head;
         while (current) {
             Node *next = current->next;
-            destroy_node(current);
+            bits::destroy_at(current->data());
+            current->next = m_free;
+            m_free = current;
             current = next;
         }
         m_head = nullptr;
@@ -362,6 +394,7 @@ public:
     void swap(list &other) noexcept {
         Node *h = m_head; m_head = other.m_head; other.m_head = h;
         Node *t = m_tail; m_tail = other.m_tail; other.m_tail = t;
+        Node *f = m_free; m_free = other.m_free; other.m_free = f;
         size_t s = m_size; m_size = other.m_size; other.m_size = s;
     }
 };

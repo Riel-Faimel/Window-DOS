@@ -36,7 +36,7 @@ public:
      * for dir, list all file and attribute
      * for file, list itself name and attribute
      */
-    using EntryList = rtl::static_array<entry, 64>;
+    using EntryList = rtl::static_array<entry>;
     virtual unsigned list(unsigned, EntryList &) = 0;
 
     virtual void *mmap(unsigned, void *) = 0;

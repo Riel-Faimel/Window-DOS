@@ -32,8 +32,9 @@ private:
     void *cfg_ptr = nullptr;
     u8 port_count = 0;
     mutable PortRuntime ports[32];
-    u32 bounce = 0;        // 数据中转缓冲（连续物理页）
-    size_t bounce_size = 0;
+
+    static constexpr u32 max_prdt = 8;
+    static constexpr size_t max_dma = max_prdt * 4096u;
 
     volatile Global_group &ghc() const {
         return *reinterpret_cast<volatile Global_group *>(ctrl_reg_base);

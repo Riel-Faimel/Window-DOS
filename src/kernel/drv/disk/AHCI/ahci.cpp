@@ -70,17 +70,6 @@ bool SATA_control::init_controller() {
     kout << '\n';
     )
 
-    // 一次分配 16 页连续物理内存做数据中转缓冲（恒等映射，可直接 DMA）。
-    for (auto pkg : physicalpage.aloc(mem::PageNum{16}, true)) {
-        if (pkg.pages < mem::PageNum{16}) break;
-        bounce = reinterpret_cast<u32>(static_cast<void *>(pkg.base));
-        bounce_size = 16u * 4096u;
-        break;
-    }
-    if (!bounce) {
-        LocalDebugInfo(kout << "[AHCI] bounce alloc failed\n";)
-        return false;
-    }
     LocalDebugInfo(
         kout << "[AHCI] CAP="; kout.hex((u16)cap);
         kout << " PI="; kout.hex((u16)g.PI);
@@ -308,12 +297,25 @@ HotFunc DetectTable SATA_control::issue(
 
     u32 prdtl = 0;
     if (dma && bytes) {
-        if (bytes > 4u * 1024u * 1024u) return failed();
-        ct->prdt[0].dba = static_cast<u32>(reinterpret_cast<u32>(dma));
-        ct->prdt[0].dbau = 0;
-        ct->prdt[0].rsv = 0;
-        ct->prdt[0].dbc = (static_cast<u32>(bytes) - 1u) & 0x3FFFFFu;
-        prdtl = 1;
+        u8 *cursor = static_cast<u8 *>(dma);
+        size_t left = bytes;
+
+        while (left) {
+            if (prdtl >= max_prdt) return failed();
+
+            const u32 addr = static_cast<u32>(reinterpret_cast<size_t>(cursor));
+            const u32 page_left = 4096u - (addr & 0xFFFu);
+            const u32 chunk = (left < page_left) ? static_cast<u32>(left) : page_left;
+
+            ct->prdt[prdtl].dba = addr;
+            ct->prdt[prdtl].dbau = 0;
+            ct->prdt[prdtl].rsv = 0;
+            ct->prdt[prdtl].dbc = chunk - 1u;
+
+            cursor += chunk;
+            left -= chunk;
+            ++prdtl;
+        }
     }
 
     ch->ctba = ports[id].ct;
@@ -353,14 +355,12 @@ rtl::pair<DetectTable, size_t> SATA_control::read(
     if (id >= 32 || !ports[id].present) return {failed(), 0};
 
     const size_t bytes = count.value() * 512u;
-    if (!static_cast<void *>(buf) || bytes == 0 || bytes > bounce_size) {
+    if (!static_cast<void *>(buf) || bytes == 0 || bytes > max_dma) {
         return {failed(), 0};
     }
 
-    DetectTable d = issue(id, at, reinterpret_cast<void *>(bounce), bytes, false);
+    DetectTable d = issue(id, at, static_cast<void *>(buf), bytes, false);
     if (d.status.error || d.status.busy) return {d, 0};
-
-    __builtin_memcpy(static_cast<void *>(buf), reinterpret_cast<void *>(bounce), bytes);
 
     d.status.data_ready = 1;
     d.status.ready = 1;
@@ -374,13 +374,11 @@ rtl::pair<DetectTable, size_t> SATA_control::write(
     if (id >= 32 || !ports[id].present) return {failed(), 0};
 
     const size_t bytes = count.value() * 512u;
-    if (!static_cast<void *>(buf) || bytes == 0 || bytes > bounce_size) {
+    if (!static_cast<void *>(buf) || bytes == 0 || bytes > max_dma) {
         return {failed(), 0};
     }
 
-    __builtin_memcpy(reinterpret_cast<void *>(bounce), static_cast<void *>(buf), bytes);
-
-    DetectTable d = issue(id, at, reinterpret_cast<void *>(bounce), bytes, true);
+    DetectTable d = issue(id, at, static_cast<void *>(buf), bytes, true);
     if (d.status.error || d.status.busy) return {d, 0};
 
     d.status.data_ready = 1;

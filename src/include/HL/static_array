@@ -5,9 +5,10 @@
 
 namespace rtl {
 
-template<typename T, size_t N>
+template<typename T>
 class static_array {
-    alignas(T) unsigned char m_storage[sizeof(T) * (N ? N : 1)];
+    unsigned char *m_storage = nullptr;
+    size_t m_cap = 0;
     size_t m_size = 0;
 
     T *ptr(size_t index) {
@@ -15,6 +16,18 @@ class static_array {
     }
     const T *ptr(size_t index) const {
         return bits::launder_at(reinterpret_cast<const T *>(m_storage) + index);
+    }
+
+    void alloc(size_t capacity) {
+        if (!capacity) return;
+        m_storage = static_cast<unsigned char *>(::operator new(sizeof(T) * capacity));
+        m_cap = capacity;
+    }
+    void free_storage() {
+        if (!m_storage) return;
+        ::operator delete(m_storage);
+        m_storage = nullptr;
+        m_cap = 0;
     }
 
 public:
@@ -55,26 +68,56 @@ public:
         friend bool operator!=(const const_iterator &a, const const_iterator &b) { return a.p != b.p; }
     };
 
-    constexpr static_array() noexcept = default;
+    static_array() = default;
+
+    explicit static_array(size_t capacity) { alloc(capacity); }
 
     static_array(const static_array &other) {
+        alloc(other.m_size);
         for (size_t i = 0; i < other.size(); ++i) append(other[i]);
     }
+    static_array(static_array &&other) noexcept :
+        m_storage{other.m_storage}, m_cap{other.m_cap}, m_size{other.m_size} {
+        other.m_storage = nullptr;
+        other.m_cap = 0;
+        other.m_size = 0;
+    }
+
     static_array &operator=(const static_array &other) {
         if (this != &other) {
             clear();
+            free_storage();
+            alloc(other.m_size);
             for (size_t i = 0; i < other.size(); ++i) append(other[i]);
         }
         return *this;
     }
+    static_array &operator=(static_array &&other) noexcept {
+        if (this != &other) {
+            clear();
+            free_storage();
 
-    ~static_array() { clear(); }
+            m_storage = other.m_storage;
+            m_cap = other.m_cap;
+            m_size = other.m_size;
 
-    static constexpr size_t capacity() noexcept { return N; }
+            other.m_storage = nullptr;
+            other.m_cap = 0;
+            other.m_size = 0;
+        }
+        return *this;
+    }
+
+    ~static_array() {
+        clear();
+        free_storage();
+    }
+
+    size_t capacity() const { return m_cap; }
     size_t size() const { return m_size; }
     size_t get_size() const { return m_size; }
     bool empty() const { return m_size == 0; }
-    bool full() const { return m_size >= N; }
+    bool full() const { return m_size >= m_cap; }
 
     T &operator[](size_t index) {
         RTL_CHECK(index < m_size);
@@ -103,13 +146,12 @@ public:
     void push_back(T &&obj) { emplace_back(rtl::move(obj)); }
 
     template<typename... Args>
-    T &emplace_back(Args &&...args) {
-        RTL_CHECK(m_size < N);
-        if (m_size >= N) return *ptr(N - 1);
+    bool emplace_back(Args &&...args) {
+        if (m_size >= m_cap) { RTL_CHECK(m_size < m_cap); return false; }
 
         bits::construct_at(ptr(m_size), bits::fwd<Args>(args)...);
         ++m_size;
-        return *ptr(m_size - 1);
+        return true;
     }
 
     void pop_back() {

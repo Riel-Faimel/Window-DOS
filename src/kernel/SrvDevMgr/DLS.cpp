@@ -119,17 +119,40 @@ void DLS::release(Cluster *d, File &f) {
     files.remove(&f);
 }
 
+void DLS::evict_idle() {
+    if (files.size() < cache_cap) return;
+
+    File *best = nullptr;
+
+    for (auto &f : files) {
+        if (f.refs) continue;
+        if (f.segs.size()) continue;
+        if (!best || f.stamp < best->stamp) best = &f;
+    }
+
+    if (!best)
+    for (auto &f : files) {
+        if (f.refs) continue;
+        if (!best || f.stamp < best->stamp) best = &f;
+    }
+
+    if (best) release(search_disk(best->clu_id), *best);
+}
+
 bool DLS::acquire(Cluster *d, unsigned clu_id, const String &path, unsigned &handle) {
     if (auto *f = find_path(clu_id, path)) {
         ++f->refs;
+        f->stamp = ++stamp_counter;
         handle = f->clu_handle;
         return true;
     }
 
+    evict_idle();
+
     const unsigned h = d->open(String{path});
     if (h > (unsigned)-64) { handle = h; return false; }
 
-    files.append(File{clu_id, h, String{path}, 1, {}});
+    files.append(File{clu_id, h, String{path}, 1, ++stamp_counter, {}});
 
     handle = h;
     return true;
@@ -178,21 +201,12 @@ unsigned DLS::close(CDMHandle *win){
 
     const unsigned cid = win->clu_id;
     const unsigned handle = win->clu_handle;
-    Cluster *driver = search_disk(win);
 
     win->clu_handle = 0;
 
-    if (!driver) return static_cast<unsigned>(-1);
-
     File *f = find_handle(cid, handle);
-    if (!f) return 0;
+    if (f && f->refs) --f->refs;
 
-    if (f->refs) --f->refs;
-    if (f->refs) return 0;
-    if (f->segs.size()) return 0;
-    if (has_listing(cid, handle)) return 0;
-
-    release(driver, *f);
     return 0;
 }
 
@@ -223,7 +237,7 @@ unsigned DLS::read(void *buf, CDMHandle *h, unsigned byte_offset, unsigned byte_
         unsigned avail = (s->len > in) ? (s->len - in) : 0;
         if (avail > piece) avail = piece;
 
-        for (unsigned i = 0; i < avail; ++i) dst[done + i] = s->data[in + i];
+        __builtin_memcpy(dst + done, s->data + in, avail);
         done += avail;
 
         if (avail < piece) break;
@@ -256,7 +270,7 @@ unsigned DLS::write(void *buf, CDMHandle *h, unsigned byte_offset, unsigned byte
         Seg *s = seg_at(*f, index);
 
         if (s) {
-            for (unsigned i = 0; i < piece; ++i) s->data[in + i] = src[done + i];
+            __builtin_memcpy(s->data + in, src + done, piece);
             if (s->len < in + piece) s->len = in + piece;
             s->dirty = true;
             s->eof = false;
@@ -292,8 +306,12 @@ const Cluster::EntryList *DLS::list(CDMHandle *h){
 
     if (!find_handle(h->clu_id, h->clu_handle)) return nullptr;
 
+    Cluster::EntryList probe;
+    const unsigned need = d->list(h->clu_handle, probe);
+    if (need == (unsigned)-1) return nullptr;
+
     Listing *l = lists.space_append();
-    new (l) Listing{h->clu_id, h->clu_handle, {}};
+    new (l) Listing{h->clu_id, h->clu_handle, Cluster::EntryList{need}};
 
     if (d->list(h->clu_handle, l->entries) == (unsigned)-1) {
         lists.remove(l);

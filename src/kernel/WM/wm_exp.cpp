@@ -24,7 +24,11 @@ WinHandle *WindowManager::lookup(void *id) {
     if (!id) return nullptr;
 
     auto *node = static_cast<rtl::list<WinHandle *>::Node *>(id);
-    return *node->data();
+
+    for (auto it = handles.begin(); it != handles.end(); ++it)
+        if (it.node() == node) return *node->data();
+
+    return nullptr;
 }
 
 void WindowManager::remove(void *id) {

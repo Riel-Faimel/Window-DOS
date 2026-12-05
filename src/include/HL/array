@@ -85,14 +85,14 @@ protected:
     size_t m_size = 0;
     size_t m_capacity = 0;
 
-    // 增长策略：空表起步 4，之后翻倍（原版是 capacity*2，capacity 为 0 时
+    // 增长策略：空表起步 4，之后翻四倍（原版是 capacity*2，capacity 为 0 时
     // 会算出 0 然后越界写 —— 这里给出下限并做溢出保护）
     static size_t grown_capacity(size_t current, size_t need) {
         size_t cap = current ? current : 4;
         while (cap < need) {
-            const size_t doubled = cap * 2;
-            if (doubled <= cap) { cap = need; break; }
-            cap = doubled;
+            const size_t grown = cap * 4;
+            if (grown <= cap) { cap = need; break; }
+            cap = grown;
         }
         return cap;
     }
