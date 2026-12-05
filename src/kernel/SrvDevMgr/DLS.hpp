@@ -15,7 +15,6 @@
 #include <HL/container>
 
 class DLS {
-public:
     struct DriveInfo{
         Cluster *driver;
         unsigned cid;
@@ -26,11 +25,51 @@ public:
     };
     rtl::array<DriveInfo> space;
 
-    unsigned did_count = 1;
     /**
      * skip A:
      * B: for boot disk
      */
+    unsigned did_count = 1;
+
+    static constexpr unsigned seg_bytes = 1024;
+
+    struct Seg {
+        unsigned index;
+        unsigned len;
+        bool eof;
+        bool dirty;
+        u8 data[seg_bytes];
+    };
+
+    struct File {
+        unsigned clu_id;
+        unsigned clu_handle;
+        String path;
+        unsigned refs;
+        rtl::array<Seg *> segs;
+    };
+
+    struct Listing {
+        unsigned clu_id;
+        unsigned clu_handle;
+        Cluster::EntryList entries;
+    };
+
+    rtl::list<File> files;
+    rtl::list<Listing> lists;
+
+    File *find_handle(unsigned, unsigned);
+    File *find_path(unsigned, const String &);
+    bool has_listing(unsigned, unsigned);
+    Seg *seg_at(File &, unsigned);
+    Seg *seg_fill(File &, unsigned, Cluster *, unsigned);
+    bool write_back(Cluster *, File &);
+    void free_segs(File &);
+    void release(Cluster *, File &);
+    bool acquire(Cluster *, unsigned, const String &, unsigned &);
+    void invalidate(Cluster *, unsigned, const String &);
+    void clear_lists();
+
 public:
     DLS();
     /**
@@ -56,14 +95,22 @@ public:
      */
     unsigned create(CDMHandle *, String);
     unsigned del(CDMHandle *, String);
-    rtl::array<Cluster::entry> list(CDMHandle *);
+    const Cluster::EntryList *list(CDMHandle *);
     unsigned cmd(CDMHandle *, unsigned, String, void *argv, unsigned argc);
     /**
      * mmap(Window, String) for map handling object to memory
      */
     void *mmap(CDMHandle *, void *);
+    /**
+     * drop(bytes_num) write back and discard cached file content
+     * until bytes_num bytes are dropped, return the bytes really dropped
+     */
+    size_t drop(size_t bytes_num);
+
+    const rtl::array<DriveInfo> &info() const { return space; }
 private:
     Cluster *search_disk(CDMHandle *);
+    Cluster *search_disk(unsigned);
     rtl::pair<CDMHandle *, unsigned> start_disk(String);
 };
 

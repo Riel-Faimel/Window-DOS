@@ -217,13 +217,22 @@ protected:
     }
 
     rtl::pair<DIR*, DirResolvException> resolv_dir(String path) {
+        u16 cluster = 0;
+        u16 index = 0;
+        return resolv_dir(rtl::move(path), cluster, index);
+    }
+
+    rtl::pair<DIR*, DirResolvException> resolv_dir(String path, u16 &dir_cluster, u16 &dir_index) {
+        dir_cluster = 0;
+        dir_index = 0;
+
         path.get_word('\\');
         if (path.empty()) {
             LocalDebugInfo(kout << "Got!";)
             return {&root_entry, DirResolvException::NoException};
         }
 
-        auto [entry, err] = find_dir_entry(0u, path.get_word('\\'));
+        auto [entry, err] = find_dir_entry_at(0u, path.get_word('\\'), dir_index);
         switch (err) {
         case ifMatch::MatchOne: {
             // done
@@ -248,9 +257,11 @@ protected:
                 LocalDebugInfo(kout << "Not a Dir!";)
                 return {nullptr, DirResolvException::AsDirectoryFailed};
             }
-            auto [next_entry, next_err] = find_dir_entry(
-                entry->_8_3FN.first_cluster_low,
-                path.get_word('\\')
+            dir_cluster = entry->_8_3FN.first_cluster_low;
+            auto [next_entry, next_err] = find_dir_entry_at(
+                dir_cluster,
+                path.get_word('\\'),
+                dir_index
             );
             if (next_err != ifMatch::MatchOne) {
                 LocalDebugInfo(kout << "No Such File!";)
@@ -275,4 +286,5 @@ public:
         return static_cast<T *>(this)->cluster_size();
     }
     inline rtl::pair<u16, bool> get_fat(u16 cluster) { return static_cast<T *>(this)->get_fat(cluster); }
+    inline bool grow(u16 &head, unsigned need) { return static_cast<T *>(this)->grow(head, need); }
 };

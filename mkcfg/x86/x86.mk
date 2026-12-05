@@ -13,6 +13,10 @@ ifeq ($(COMDebug),1)
 CBASE += -DCOMDebug
 endif
 
+ifeq ($(PerfTest),1)
+CTMP += -DPerfTest
+endif
+
 CFLAGS = $(CBASE) -Werror=implicit-int
 CPPBASE = $(CBASE) -nodefaultlibs -frtti -fno-use-cxa-atexit \
 	-Wno-invalid-offsetof -fno-function-sections -mno-sse

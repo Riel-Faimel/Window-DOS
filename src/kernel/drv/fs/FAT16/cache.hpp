@@ -20,7 +20,7 @@ class SectorCache {
     CacheObj* load(u32 sector) {
         if (m_cache.get_size() >= m_max) {
             CacheObj &it = *m_cache.begin();
-            if (it.dirty) disk_write(it.data, it.sector, 1);
+            if (it.dirty && disk_write(it.data, it.sector, 1) == (unsigned)-1) return nullptr;
             m_cache.remove(&it);
         }
         CacheObj *e = m_cache.space_append();
@@ -47,22 +47,22 @@ protected:
         return e ? e->data : nullptr;
     }
 
-    void flush() {
+    bool flush() {
         for (auto &e : m_cache) {
-            if (e.dirty) {
-                disk_write(e.data, e.sector, 1);
-                e.dirty = false;
-            }
+            if (e.dirty && disk_write(e.data, e.sector, 1) == (unsigned)-1) return false;
+            e.dirty = false;
         }
+        return true;
     }
 
-    void invalidate(u32 sector) {
+    bool invalidate(u32 sector) {
         for (auto &it : m_cache)
         if (it.sector == sector) {
-            if (it.dirty) disk_write(it.data, it.sector, 1);
+            if (it.dirty && disk_write(it.data, it.sector, 1) == (unsigned)-1) return false;
             m_cache.remove(&it);
-            return;
+            return true;
         }
+        return true;
     }
     size_t dirty_sectors() {
         size_t n = 0;
@@ -87,8 +87,11 @@ class SectorView : public SectorCache<T> {
     rtl::pair<u8 *, bool> ptr_of(size_t offset, bool dirty) {
         auto sec = sector_at(offset);
         if (sec >= sector_start + sector_count) return {nullptr, true};
-        u32 off = offset % 512u;
-        return {sector(sec, dirty) + off, false};
+
+        u8 *p = sector(sec, dirty);
+        if (!p) return {nullptr, true};
+
+        return {p + offset % 512u, false};
     }
 protected:
     rtl::pair<u8 *, bool>ptr(size_t offset) { return ptr_of(offset, false); }

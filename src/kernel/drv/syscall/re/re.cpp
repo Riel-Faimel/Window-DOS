@@ -143,9 +143,14 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
             break;
         }
 
-        auto items = driverletterspace->list(win);
+        const auto *items = driverletterspace->list(win);
+        if (!items) {
+            args.error = true;
+            break;
+        }
+
         unsigned used = 0;
-        for (auto &e : items) {
+        for (auto &e : *items) {
             const unsigned len = e.name.length();
             const unsigned step = sizeof(cluster_entry) + ((len + 3u) & ~3u);
             if (used + step > bytes) break;
@@ -161,7 +166,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
 
             used += step;
         }
-        args.ret = items.size();
+        args.ret = items->size();
     } break;
     default: {
         args.error = true;

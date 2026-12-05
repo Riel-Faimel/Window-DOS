@@ -1,0 +1,143 @@
+#ifndef __include_HL_static_array
+#define __include_HL_static_array
+
+#include <HL/bits/container>
+
+namespace rtl {
+
+template<typename T, size_t N>
+class static_array {
+    alignas(T) unsigned char m_storage[sizeof(T) * (N ? N : 1)];
+    size_t m_size = 0;
+
+    T *ptr(size_t index) {
+        return bits::launder_at(reinterpret_cast<T *>(m_storage) + index);
+    }
+    const T *ptr(size_t index) const {
+        return bits::launder_at(reinterpret_cast<const T *>(m_storage) + index);
+    }
+
+public:
+    using value_type = T;
+
+    class iterator {
+        T *p = nullptr;
+
+    public:
+        iterator() = default;
+        explicit iterator(T *p_) : p{p_} {}
+
+        T &operator*() const { return *p; }
+        T *operator->() const { return p; }
+
+        iterator &operator++() { ++p; return *this; }
+        iterator operator++(int) { iterator t{*this}; ++p; return t; }
+
+        friend bool operator==(const iterator &a, const iterator &b) { return a.p == b.p; }
+        friend bool operator!=(const iterator &a, const iterator &b) { return a.p != b.p; }
+    };
+
+    class const_iterator {
+        const T *p = nullptr;
+
+    public:
+        const_iterator() = default;
+        explicit const_iterator(const T *p_) : p{p_} {}
+        const_iterator(const iterator &it) : p{&*it} {}
+
+        const T &operator*() const { return *p; }
+        const T *operator->() const { return p; }
+
+        const_iterator &operator++() { ++p; return *this; }
+        const_iterator operator++(int) { const_iterator t{*this}; ++p; return t; }
+
+        friend bool operator==(const const_iterator &a, const const_iterator &b) { return a.p == b.p; }
+        friend bool operator!=(const const_iterator &a, const const_iterator &b) { return a.p != b.p; }
+    };
+
+    constexpr static_array() noexcept = default;
+
+    static_array(const static_array &other) {
+        for (size_t i = 0; i < other.size(); ++i) append(other[i]);
+    }
+    static_array &operator=(const static_array &other) {
+        if (this != &other) {
+            clear();
+            for (size_t i = 0; i < other.size(); ++i) append(other[i]);
+        }
+        return *this;
+    }
+
+    ~static_array() { clear(); }
+
+    static constexpr size_t capacity() noexcept { return N; }
+    size_t size() const { return m_size; }
+    size_t get_size() const { return m_size; }
+    bool empty() const { return m_size == 0; }
+    bool full() const { return m_size >= N; }
+
+    T &operator[](size_t index) {
+        RTL_CHECK(index < m_size);
+        return *ptr(index);
+    }
+    const T &operator[](size_t index) const {
+        RTL_CHECK(index < m_size);
+        return *ptr(index);
+    }
+
+    T &front() { RTL_CHECK(m_size); return *ptr(0); }
+    const T &front() const { RTL_CHECK(m_size); return *ptr(0); }
+    T &back() { RTL_CHECK(m_size); return *ptr(m_size - 1); }
+    const T &back() const { RTL_CHECK(m_size); return *ptr(m_size - 1); }
+
+    void clear() {
+        while (m_size) {
+            --m_size;
+            bits::destroy_at(ptr(m_size));
+        }
+    }
+
+    void append(const T &obj) { emplace_back(obj); }
+    void append(T &&obj) { emplace_back(rtl::move(obj)); }
+    void push_back(const T &obj) { emplace_back(obj); }
+    void push_back(T &&obj) { emplace_back(rtl::move(obj)); }
+
+    template<typename... Args>
+    T &emplace_back(Args &&...args) {
+        RTL_CHECK(m_size < N);
+        if (m_size >= N) return *ptr(N - 1);
+
+        bits::construct_at(ptr(m_size), bits::fwd<Args>(args)...);
+        ++m_size;
+        return *ptr(m_size - 1);
+    }
+
+    void pop_back() {
+        if (!m_size) { RTL_CHECK(m_size); return; }
+
+        --m_size;
+        bits::destroy_at(ptr(m_size));
+    }
+
+    void remove(size_t index) {
+        if (index >= m_size) { RTL_CHECK(index < m_size); return; }
+
+        for (size_t i = index; i + 1 < m_size; ++i) {
+            ptr(i) = rtl::move(ptr(i + 1));
+        }
+
+        --m_size;
+        bits::destroy_at(ptr(m_size));
+    }
+
+    iterator begin() { return iterator{ptr(0)}; }
+    iterator end() { return iterator{ptr(m_size)}; }
+    const_iterator begin() const { return const_iterator{ptr(0)}; }
+    const_iterator end() const { return const_iterator{ptr(m_size)}; }
+    const_iterator cbegin() const { return const_iterator{ptr(0)}; }
+    const_iterator cend() const { return const_iterator{ptr(m_size)}; }
+};
+
+}
+
+#endif

@@ -14,7 +14,7 @@ extern "C" {
 #include <mm/mm.hpp>
 #include <mm/krnlheap.hpp>
 #include <PDS/pds.hpp>
-#include <SrvDevMgr/cdm.hpp>
+#include <SrvDevMgr/dls.hpp>
 #include <SrvDevMgr/SDM.hpp>
 #include <KrnlObjMgr/kom.hpp>
 #include <TaskMgr/TM.hpp>
@@ -23,3 +23,4 @@ extern "C" {
 #include <basicshell/bs.hpp>
 #include <WM/wm.hpp>
 #include <thread>
+#include <perf/perftest.hpp>

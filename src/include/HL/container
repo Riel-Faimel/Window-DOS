@@ -5,6 +5,7 @@
 
 #include <HL/array>
 #include <HL/list>
+#include <HL/static_array>
 #include <HL/cyback>
 #include <HL/queue>
 

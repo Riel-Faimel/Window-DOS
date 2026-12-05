@@ -11,6 +11,7 @@ include $(SRC_DIR)kernel/svm/svm.mk
 include $(SRC_DIR)kernel/basicshell/bs.mk
 include $(SRC_DIR)kernel/arch/arch.mk
 include $(SRC_DIR)kernel/drv/drv.mk
+include $(SRC_DIR)kernel/perf/perf.mk
 
 SOURCES = $(wildcard $(SRC_DIR)kernel/*.cpp)
 DEP_LEVELS = * */* */*/* */*/*/* */*/*/*/*

@@ -43,6 +43,16 @@ struct pair {
     M value;
 }; 
 
+template<typename N, typename M>
+constexpr bool operator == (const pair<N, M> &a, const pair<N, M> &b) {
+    return a.key == b.key && a.value == b.value;
+}
+
+template<typename N, typename M>
+constexpr bool operator != (const pair<N, M> &a, const pair<N, M> &b) {
+    return !(a == b);
+}
+
 template<typename T>
 class range {
     T from, to;

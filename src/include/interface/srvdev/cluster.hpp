@@ -3,7 +3,7 @@
 
 #include <global/type.hpp>
 #include <string>
-#include <HL/array>
+#include <HL/static_array>
 
 class Cluster {
 public:
@@ -36,7 +36,8 @@ public:
      * for dir, list all file and attribute
      * for file, list itself name and attribute
      */
-    virtual rtl::array<entry> list(unsigned) = 0;
+    using EntryList = rtl::static_array<entry, 64>;
+    virtual unsigned list(unsigned, EntryList &) = 0;
 
     virtual void *mmap(unsigned, void *) = 0;
     virtual unsigned cmd(unsigned, String, void *argv, unsigned argc) = 0;

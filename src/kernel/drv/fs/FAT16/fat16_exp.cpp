@@ -1,4 +1,4 @@
-#pragma GCC optimize("Os")
+#pragma GCC optimize("O2")
 #include "fat16.hpp"
 
 InsideModuleRecord KrnlObj head_conv { []() -> Converter *{ return new FAT16conv; } };
@@ -139,18 +139,18 @@ unsigned FAT16::delet(String path) {
     auto [m, merr] = dirptr_mut(cluster, index);
     if (merr) return (unsigned)-1;
     m->_8_3FN.name[0] = 0xE5;
-    DirResolv<FAT16>::flush();
 
     if (first >= 2) {
         free_chain(first);
-        FATTable<FAT16>::flush();
     }
 
     return 0;
 }
 
 unsigned FAT16::open(String filename) {
-    auto [entry, err] = resolv_dir(filename);
+    u16 dir_cluster = 0;
+    u16 dir_index = 0;
+    auto [entry, err] = resolv_dir(filename, dir_cluster, dir_index);
     switch (err) {
     case DirResolvException::NoException: {
         LocalDebugInfo(
@@ -174,6 +174,8 @@ unsigned FAT16::open(String filename) {
             entry->_8_3FN.attribute, 0
         };
         fi->kind = kind_of(entry);
+        fi->dir_cluster = dir_cluster;
+        fi->dir_index = dir_index;
         return reinterpret_cast<unsigned>(fi);
     } break;
     case DirResolvException::FindFileFailed: {
@@ -209,69 +211,14 @@ HotFunc unsigned FAT16::read(void *buf, unsigned h, unsigned byte, unsigned coun
     if (byte >= file_size) return 0;
     if (count > file_size - byte) count = file_size - byte;
 
-    u16 handle = static_cast<u16>(fi->su_start);
-    if (handle == 0 || handle == 1) return -1;
+    const u16 head = static_cast<u16>(fi->su_start);
+    if (head < 2) return (unsigned)-1;
 
-    auto total_sector_skip_num = byte / bytes_per_sector;
-    auto in_sector_bytes_skip_num = byte % bytes_per_sector;
+    const auto file = chain(head);
+    u8 *dst = static_cast<u8 *>(buf);
+    for (unsigned i = 0; i < count; ++i) dst[i] = file[byte + i];
 
-    auto cluster_skip_num = total_sector_skip_num / cluster_size();
-    auto in_cluster_sector_skip_num = total_sector_skip_num % cluster_size();
-
-    u16 reading_clu = handle;
-    for (; cluster_skip_num > 0; cluster_skip_num--) {
-        auto [next_clu, err] = get_fat(reading_clu);
-        if (err) return -1;
-        reading_clu = next_clu;
-    }
-    
-    // head read
-    auto start_sector = cluster_to_sector(reading_clu) + in_cluster_sector_skip_num;
-    u32 bytes_read = 0;
-    u8 *buf_ptr = static_cast<u8 *>(buf);
-
-    if (in_sector_bytes_skip_num) {
-        u8 tmp_buf[bytes_per_sector];
-        disk_read(tmp_buf, start_sector, 1);
-        u32 copy_len = min(bytes_per_sector - in_sector_bytes_skip_num, count);
-        __builtin_memcpy(buf_ptr, tmp_buf + in_sector_bytes_skip_num, copy_len);
-        buf_ptr += copy_len;
-        bytes_read += copy_len;
-        start_sector++;
-    }
-
-    // body read
-    u32 remaining = count - bytes_read;
-    u32 full_sectors = remaining / bytes_per_sector;
-    u32 tail_bytes = remaining % bytes_per_sector;
-
-    while (full_sectors > 0) {
-        u32 sectors_in_cur_cluster = cluster_size() - (start_sector - cluster_to_sector(reading_clu));
-        u32 sectors_to_read = min(full_sectors, sectors_in_cur_cluster);
-        
-        disk_read(buf_ptr, start_sector, sectors_to_read);
-        buf_ptr += sectors_to_read * bytes_per_sector;
-        bytes_read += sectors_to_read * bytes_per_sector;
-        full_sectors -= sectors_to_read;
-        start_sector += sectors_to_read;
-
-        if (full_sectors > 0) {
-            auto [next_clu, err] = get_fat(reading_clu);
-            if (err) return -1;
-            reading_clu = next_clu;
-            start_sector = cluster_to_sector(reading_clu);
-        }
-    }
-
-    // tail read
-    if (tail_bytes > 0) {
-        u8 tmp_buf[bytes_per_sector];
-        disk_read(tmp_buf, start_sector, 1);
-        __builtin_memcpy(buf_ptr, tmp_buf, tail_bytes);
-        bytes_read += tail_bytes;
-    }
-
-    return bytes_read;
+    return count;
 }
 
 HotFunc unsigned FAT16::write(void *buf, unsigned h, unsigned byte, unsigned count) {
@@ -279,46 +226,30 @@ HotFunc unsigned FAT16::write(void *buf, unsigned h, unsigned byte, unsigned cou
     if (!buf || !count || !fi) return (unsigned)-1;
     if (fi->kind != static_cast<u8>(Cluster::FileKind::file)) return (unsigned)-1;
 
+    const unsigned end = byte + count;
+    if (end < byte) return (unsigned)-1;
+
     const unsigned size = static_cast<unsigned>(fi->su_num);
-    if (byte >= size) return 0;
-    if (count > size - byte) count = size - byte;
+    auto file = chain(static_cast<u16>(fi->su_start));
 
-    u16 cluster = static_cast<u16>(fi->su_start);
-    if (cluster == 0 || cluster == 1) return (unsigned)-1;
+    if (end > size && !file.ensure(end)) return (unsigned)-1;
 
-    const unsigned per_cluster = cluster_size() * 512u;
-    unsigned skip = byte / per_cluster;
-    unsigned in_cluster = byte % per_cluster;
-
-    for (; skip; --skip) {
-        auto [next, err] = get_fat(cluster);
-        if (err || next >= 0xFFF8) return 0;
-        cluster = next;
-    }
+    for (unsigned i = size; i < byte; ++i) file[i] = 0;
 
     const u8 *src = static_cast<const u8 *>(buf);
-    unsigned done = 0;
-    while (done < count) {
-        auto [p, err] = DirResolv<FAT16>::ptr_mut(cluster, in_cluster);
-        if (err) break;
+    for (unsigned i = 0; i < count; ++i) file[byte + i] = src[i];
 
-        unsigned room = 512u - (in_cluster % 512u);
-        if (room > count - done) room = count - done;
+    if (end > size) {
+        fi->su_num = u64{end};
+        fi->su_start = file.first();
 
-        for (unsigned i = 0; i < room; ++i) p[i] = src[done + i];
-        done += room;
-        in_cluster += room;
-
-        if (in_cluster >= per_cluster) {
-            auto [next, ferr] = get_fat(cluster);
-            if (ferr || next >= 0xFFF8) break;
-            cluster = next;
-            in_cluster = 0;
-        }
+        auto [entry, err] = dirptr_mut(fi->dir_cluster, fi->dir_index);
+        if (err) return (unsigned)-1;
+        entry->_8_3FN.first_cluster_low = file.first();
+        entry->_8_3FN.file_size = end;
     }
 
-    DirResolv<FAT16>::flush();
-    return done;
+    return count;
 }
 
 bool FAT16::new_entry(u16 parent, const String &name, bool is_dir, u16 *out_cluster) {
@@ -337,12 +268,8 @@ bool FAT16::new_entry(u16 parent, const String &name, bool is_dir, u16 *out_clus
         if (cerr) return false;
         cluster = c;
 
-        const unsigned bytes = cluster_size() * 512u;
-        for (unsigned at = 0; at < bytes; at += 512u) {
-            auto [p, perr] = DirResolv<FAT16>::ptr_mut(cluster, at);
-            if (perr) return false;
-            for (unsigned i = 0; i < 512u; ++i) p[i] = 0;
-        }
+        auto dir = chain(cluster);
+        for (u32 i = 0; i < dir.size(); ++i) dir[i] = 0;
     }
 
     auto [entry, werr] = dirptr_mut(parent, slot);
@@ -358,17 +285,13 @@ bool FAT16::new_entry(u16 parent, const String &name, bool is_dir, u16 *out_clus
     entry->_8_3FN.first_cluster_low = cluster;
     entry->_8_3FN.file_size = 0;
 
-    FATTable<FAT16>::flush();
-    DirResolv<FAT16>::flush();
-
     if (out_cluster) *out_cluster = cluster;
     return true;
 }
 
-rtl::array<Cluster::entry> FAT16::list(unsigned h) {
-    rtl::array<Cluster::entry> out;
+unsigned FAT16::list(unsigned h, EntryList &out) {
     auto *fi = reinterpret_cast<FileInfo *>(h);
-    if (!fi) return out;
+    if (!fi) return (unsigned)-1;
 
     const bool is_dir = fi->kind == static_cast<u8>(Cluster::FileKind::directory);
 
@@ -378,7 +301,7 @@ rtl::array<Cluster::entry> FAT16::list(unsigned h) {
         is_dir ? Cluster::FileKind::directory : Cluster::FileKind::file
     });
 
-    if (!is_dir) return out;
+    if (!is_dir) return out.size();
 
     const u16 first = static_cast<u16>(fi->su_start);
     LongName long_name;
@@ -399,13 +322,15 @@ rtl::array<Cluster::entry> FAT16::list(unsigned h) {
             name = String{long_name.c_str()};
         long_name.reset();
 
+        if (out.full()) break;
+
         out.append({
             name,
             (attr & 0x10) ? 0u : e->_8_3FN.file_size,
             (attr & 0x10) ? Cluster::FileKind::directory : Cluster::FileKind::file
         });
     }
-    return out;
+    return out.size();
 }
 
 unsigned FAT16::cmd(unsigned cmd_id, String param, void *, unsigned ){
