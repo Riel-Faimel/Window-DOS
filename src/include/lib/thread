@@ -6,6 +6,7 @@
 namespace thread {
 
 [[noreturn]] void exit();
+void rest();
 void yield() noexcept;
 void wait(ThreadHandle *handle);
 void wake(ThreadHandle *handle);

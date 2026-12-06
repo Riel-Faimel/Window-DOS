@@ -23,6 +23,8 @@ enum class FexecExceptionCode : u8 {
 
     // fault
     DLSFault,
+
+    NoMemory,
 };
 
 class TaskManager {
@@ -33,6 +35,8 @@ class TaskManager {
             NoError,
 
             UnknowFormat,
+
+            NoMemory,
         };
         MainLoader();
         rtl::pair<ExceptionCode, void *> load(CDMHandle *);
@@ -43,7 +47,7 @@ class TaskManager {
 public:
     TaskManager();
 
-    FexecExceptionCode exec(String, size_t, void *);
+    FexecExceptionCode exec(String, size_t, void *, PCB *parent = nullptr);
     void exit(u32 id, u32 code);
 };
 

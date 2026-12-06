@@ -12,4 +12,5 @@ extern "C" [[noreturn]] void _Sexit();
 
 struct renewDOSsyscall {
     static void handle(SyscallArgs &args);
+    static void loop(size_t number, void *);
 };

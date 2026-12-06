@@ -104,3 +104,10 @@ bool WindowManager::append(SyscallHandler *strategy, unsigned vector) {
     interrupt_distributor.reg_int(strategy->handler(), vector);
     return true;
 }
+
+SyscallHandler *WindowManager::strategy_for(unsigned vector) {
+    for (auto &entry : strategies) {
+        if (entry.vector == vector) return entry.strategy;
+    }
+    return nullptr;
+}

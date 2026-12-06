@@ -11,7 +11,7 @@ extern "C" {
      * The real scheduler hook is left to the H750 port.
      */
     [[noreturn]] void m32h750_thread_exit() {
-        for (;;) asm volatile ("wfi\n");
+        while(1) asm volatile ("wfi\n");
     }
 
     TCB *current_tcb = nullptr;
@@ -79,7 +79,7 @@ TCB *M32H750Context::create_thread(
     asm volatile ("dsb\n" "isb\n" ::: "memory");
 
     // PendSV switches to the next thread; this call never resumes.
-    for (;;) asm volatile ("wfi\n");
+    while(1) asm volatile ("wfi\n");
 }
 
 void M32H750Context::idle() {

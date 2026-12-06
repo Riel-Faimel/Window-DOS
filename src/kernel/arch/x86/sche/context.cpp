@@ -5,6 +5,7 @@ namespace arch {
 
 X86Context::X86Context() {
     interrupt_distributor.reg_int(&_Sexit, 0x20);
+    interrupt_distributor.reg_int(&_Srest, 0x33);
 }
 
 void X86TCB::tcb_push(TCBField field, size_t value) {
@@ -28,7 +29,7 @@ void X86TCB::tcb_set_ip(size_t ip) {
 }
 
 TCB *X86Context::create_thread(
-    void *func, size_t argc, void *argv, size_t cr3, u16 ldtr,
+    void *func, size_t argc, void *argv, mem::MemSpace space, size_t cr3, u16 ldtr,
     size_t code_seg, size_t data_seg, size_t gs, size_t fs
 ) {
     auto *tcb = new X86TCB{};
@@ -42,7 +43,10 @@ TCB *X86Context::create_thread(
 
     // x86 stacks grow down: xsp must start at the top of the allocation,
     // not at its base (the first push writes at xsp - 4).
-    auto *stack = memorymanager.alloc({}, thread_stack_size, {.ring = 3,});
+    auto *stack = memorymanager.alloc(
+        space, thread_stack_size,
+        {.ring = static_cast<u8>(code_seg & 3), .write = 1}
+    );
     frame.xsp = ((size_t)stack + thread_stack_size) & ~(size_t)3;
 
     frame.xss = data_seg & 0xFFFF;
@@ -61,8 +65,8 @@ void X86Context::destroy(TCB *tcb) {
     auto *frame = &x86tcb->frame;
 
     if (frame->xsp) {
-        operator delete[] (
-            reinterpret_cast<void *>(frame->xsp - thread_stack_size)
+        memorymanager.dlloc(
+            {}, reinterpret_cast<void *>(frame->xsp - thread_stack_size), thread_stack_size
         );
     }
     operator delete (x86tcb);

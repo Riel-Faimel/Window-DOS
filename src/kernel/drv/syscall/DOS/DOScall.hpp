@@ -8,4 +8,5 @@
 
 struct DOScall {
     static void handle(SyscallArgs &args);
+    static bool submit(SyscallArgs &, TCB *, size_t *, size_t *) { return false; }
 };

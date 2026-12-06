@@ -7,6 +7,7 @@
 #include <interface/hardev/drvhead.hpp>
 #include <interface/knlobj/knlobj.hpp>
 #include <interface/knlobj/converter.hpp>
+#include <HL/array>
 #include <string>
 #include <utility>
 #include <stdio>
@@ -90,7 +91,7 @@ protected:
             last = head;
             have = 1;
 
-            for (;;) {
+            while(1) {
                 auto [next, err] = get_fat(last);
                 if (err) return false;
                 if (next >= 0xFFF8) break;

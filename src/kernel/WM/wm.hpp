@@ -26,6 +26,7 @@ class WindowManager {
 public:
     WindowManager();
     bool append(SyscallHandler *strategy, unsigned vector);
+    SyscallHandler *strategy_for(unsigned vector);
 
     SDMHandle *sdm_open(String);
     CDMHandle *cdm_open(String);

@@ -222,7 +222,7 @@ public:
 
     // 拿一份 newest 的只读视图
     ReadHandle read() const {
-        for (;;) {
+        while(1) {
             Slot *s = newest();
             slot_pin(s);
             if (newest() == s) return ReadHandle{s};
@@ -245,7 +245,7 @@ public:
 
     // 同上，拿不到就让出流水线再来
     WriteHandle write() const {
-        for (;;) {
+        while(1) {
             WriteHandle w = try_write();
             if (w) return w;
             relax();
@@ -276,7 +276,7 @@ private:
     // 写者锁：0 空 / 1 有写者
     bool try_lock_writer() const {
         size_t r = 0;
-        for (;;) {
+        while(1) {
             if (writing_.try_compare_exchange(r, 1)) return true;
             if (r != 0) return false;           // 已有写者
             // r == 0：只是原子内部锁忙，重试
@@ -290,7 +290,7 @@ private:
             Slot *s = &slots_[i];
             if (s == n) continue;
             size_t r = 0;
-            for (;;) {                          // CAS 当读用：失败时 r 被更新为当前值
+            while(1) {                          // CAS 当读用：失败时 r 被更新为当前值
                 size_t same = r;
                 if (s->readers.try_compare_exchange(r, same)) break;
             }
@@ -301,14 +301,14 @@ private:
 
     static void slot_pin(Slot *s) {
         size_t r = 0;
-        for (;;) {
+        while(1) {
             size_t want = r + 1;
             if (s->readers.try_compare_exchange(r, want)) return;
         }
     }
     static void slot_unpin(Slot *s) {
         size_t r = 0;
-        for (;;) {
+        while(1) {
             size_t want = r == 0 ? 0 : r - 1;
             if (s->readers.try_compare_exchange(r, want)) return;
         }

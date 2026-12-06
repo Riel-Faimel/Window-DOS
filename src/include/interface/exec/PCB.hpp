@@ -2,14 +2,19 @@
 #define __include_interface_exec_PCB_hpp
 
 #include <global/type.hpp>
-#include <String>
 #include <interface/mem/allocable.hpp>
-#include "TCB.hpp"
+#include <interface/exec/TCB.hpp>
+#include <interface/wm/wh.hpp>
+#include <HL/array>
+#include <String>
 
 struct PCB {
-    TCB *main;
-    mem::MemSpace ms;
     String name;
+    mem::MemSpace ms;
+    TCB *main;
+    rtl::array<WinHandle *> handles;
+    PCB *parent = nullptr;
+    rtl::array<PCB *> child{};
 };
 
 

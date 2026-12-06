@@ -31,6 +31,7 @@ public:
     u16 remain_size = 1;
     size_t int_handler = 0;
     size_t wait_handler = 0;
+    struct PCB *pcb = nullptr;
 
     TCB(const TCB &) = delete;
     TCB &operator=(const TCB &) = delete;
@@ -40,7 +41,7 @@ protected:
     ~TCB() = default;   // non-virtual: destruction goes through ArchContext
 };
 
-static_assert(sizeof(TCB) == 24);
+static_assert(sizeof(TCB) == 28);
 
 #pragma GCC diagnostic push
 static_assert(__builtin_offsetof(TCB, next) == 4);
@@ -48,6 +49,7 @@ static_assert(__builtin_offsetof(TCB, prev) == 8);
 static_assert(__builtin_offsetof(TCB, remain_size) == 14);
 static_assert(__builtin_offsetof(TCB, int_handler) == 16);
 static_assert(__builtin_offsetof(TCB, wait_handler) == 20);
+static_assert(__builtin_offsetof(TCB, pcb) == 24);
 #pragma GCC diagnostic pop
 
 #endif

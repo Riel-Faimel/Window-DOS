@@ -22,7 +22,7 @@ void paging::enable_paging(ImageMemoryUnit *prev)
         PageDirectoryEntry &pde = kernel_pd[i];
         pde.present = 1;
         pde.rw = 1;
-        pde.user = 1;
+        pde.user = 0;
         pde.ps = 1;
         pde.set_frame(i << 22);
     }
@@ -91,15 +91,15 @@ LocalMemSpace *paging::alloc()
     for (u32 i = 0; i < 1024; ++i) {
         pd[i] = kernel_pd[i];
     }
-    return new Space{pd};
+    return new space{reinterpret_cast<u32>(pd), 0};
 }
 
-void paging::dlloc(LocalMemSpace *space)
+void paging::dlloc(LocalMemSpace *raw)
 {
-    auto *local = static_cast<Space *>(space);
+    auto *local = static_cast<space *>(raw);
     if (!local) return;
 
-    PageDirectoryEntry *pd = local->pd();
+    PageDirectoryEntry *pd = reinterpret_cast<PageDirectoryEntry *>(local->cr3);
     if (pd && pd != kernel_pd) {
         physicalpage.dloc({
             Address{pd},
@@ -110,12 +110,12 @@ void paging::dlloc(LocalMemSpace *space)
 }
 
 LocalImageMemoryMap *paging::map(
-    LocalMemSpace *space, ImageMemoryMap mmap, MemAttr attr
+    LocalMemSpace *raw, ImageMemoryMap mmap, MemAttr attr
 ) {
-    auto *local = static_cast<Space *>(space);
-    if (!local || !local->pd()) return nullptr;
+    auto *local = static_cast<space *>(raw);
+    if (!local || !reinterpret_cast<PageDirectoryEntry *>(local->cr3)) return nullptr;
 
-    PageDirectoryEntry *pd = local->pd();
+    PageDirectoryEntry *pd = reinterpret_cast<PageDirectoryEntry *>(local->cr3);
     const u32 vaddr = reinterpret_cast<u32>(
         static_cast<void *>(mmap.image)
     );
@@ -176,19 +176,20 @@ LocalImageMemoryMap *paging::map(
         pte.rw = attr.write ? 1 : 0;
         pte.user = user ? 1 : 0;
         pte.set_frame(pa);
+        if (user) pde.user = 1;
         asm volatile ("invlpg (%0)" : : "r"(va) : "memory");
     }
     return new Local{vaddr, len};
 }
 
 void paging::unmap(
-    LocalMemSpace *space, LocalImageMemoryMap *map
+    LocalMemSpace *raw, LocalImageMemoryMap *map
 ) {
-    auto *local = static_cast<Space *>(space);
+    auto *local = static_cast<space *>(raw);
     auto *mapped = static_cast<Local *>(map);
-    if (!local || !local->pd() || !mapped) return;
+    if (!local || !reinterpret_cast<PageDirectoryEntry *>(local->cr3) || !mapped) return;
 
-    PageDirectoryEntry *pd = local->pd();
+    PageDirectoryEntry *pd = reinterpret_cast<PageDirectoryEntry *>(local->cr3);
     const u32 vaddr = mapped->vaddr();
     const u32 pages = (mapped->len() + page_size - 1) / page_size;
 
@@ -228,7 +229,21 @@ void paging::unmap(
 }
 
 LocalMemSpace *paging::resolve(MemSpace ms) {
-    return static_cast<Space *>(ms.local());
+    return ms.local();
+}
+
+void paging::enter(LocalMemSpace *raw)
+{
+    auto *local = static_cast<space *>(raw);
+    const u32 pd = (local && local->cr3)
+        ? local->cr3
+        : reinterpret_cast<u32>(kernel_pd);
+
+    u32 prev;
+    asm volatile ("mov %%cr3, %0" : "=r"(prev));
+    if (pd && pd != prev) {
+        asm volatile ("mov %0, %%cr3" : : "r"(pd) : "memory");
+    }
 }
 
 } // namespace arch

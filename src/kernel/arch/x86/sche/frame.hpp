@@ -6,7 +6,7 @@
 /**
  * x86 register frame.
  *
- * This starts at X86TCB + offsetof(X86TCB, frame) == 24.  Keep the field
+ * This starts at X86TCB + offsetof(X86TCB, frame) == 28.  Keep the field
  * order and the NASM X86TCB layout in sync.
  */
 #pragma pack(push, 1)

@@ -153,7 +153,7 @@ rtl::pair<DetectTable, size_t> IDE_control::read(
 
     for (auto sec : rtl::range{count}) {
         timeout_count = 0;
-        for (;;) {
+        while(1) {
             d = detect(device);
             if (!d.status.busy && d.status.data_ready) break;
             if (timeout_count++ > 512) return {d, 0};
@@ -180,7 +180,7 @@ rtl::pair<DetectTable, size_t> IDE_control::write(
 
     for (auto sec : rtl::range{count}) {
         timeout_count = 0;
-        for (;;) {
+        while(1) {
             d = detect(device);
             if (!d.status.busy && d.status.data_ready) break;
             if (timeout_count++ > 512) return {d, 0};

@@ -15,7 +15,7 @@ constexpr u8 EH_PE_indirect = 0x80;
 
 const u8 *lsda_uleb(const u8 *p, u32 &v) {
     u32 r = 0, s = 0;
-    for (;;) {
+    while(1) {
         u8 b = *p++;
         r |= (u32)(b & 0x7f) << s;
         if (!(b & 0x80)) break;

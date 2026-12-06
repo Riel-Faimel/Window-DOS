@@ -1,5 +1,6 @@
 [bits 32]
 global _Sint_sche, _Scall_yield, _Sint_yield, _Sring0_back, _Sring3_back, _Sexit
+global _Srest, _Ssyscall_context
 global sche_entry
 extern sche_c
 
@@ -20,6 +21,8 @@ _Sint_sche:
     cli
     push dword 0
     push eax
+    mov al, 0x20
+    out 0x20, al
     mov eax, 0x30
     mov fs, eax
     mov eax, esp
@@ -158,3 +161,21 @@ _Sexit:
     mov fs, eax
     mov eax, 2
     jmp sche_entry
+
+; rest(): park this thread until something wakes it.
+; same frame shape as _Sint_sche, but always enters the scheduler with code 4.
+_Srest:
+    cli
+    push dword 4
+    push eax
+    mov eax, 0x30
+    mov fs, eax
+    mov eax, esp
+    mov esp, [fs:8]
+    jmp keep_context
+
+; syscall entry: the caller has already built Frame {xax, code, eip, cs, eflag, esp, ss}
+; on its kernel stack and set fs, eax; it always parks itself.
+_Ssyscall_context:
+    mov esp, [fs:8]
+    jmp keep_context

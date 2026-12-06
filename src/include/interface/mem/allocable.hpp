@@ -20,6 +20,8 @@ public:
     virtual void unmap(LocalMemSpace *, LocalImageMemoryMap *) = 0;
 
     virtual LocalMemSpace *resolve(MemSpace) = 0;
+
+    virtual void enter(LocalMemSpace *) {}
     virtual ~ImageMemoryUnit() = default;
 };
     

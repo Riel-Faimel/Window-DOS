@@ -19,6 +19,8 @@ cluster_write,
 cluster_list,
 cluster_create,
 cluster_delete,
+exec,
+wait,
 
 };
 

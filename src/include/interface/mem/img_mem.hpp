@@ -1,5 +1,7 @@
 #pragma once
 
+#include <global/type.hpp>
+
 namespace mem {
 
 class LocalMemSpace {
@@ -13,6 +15,8 @@ public:
 };
 
 class MemSpace {
+    inline static char current_mark = 0;
+
     void *data;
     LocalMemSpace *local_;
     MemSpace(void *data_): data{data_}, local_{nullptr} {}
@@ -21,6 +25,16 @@ class MemSpace {
     friend class ::ImageMemoryManager;
 public:
     MemSpace(): data{nullptr}, local_{nullptr} {}
+
+    static MemSpace root() { return MemSpace{}; }
+
+    static MemSpace current() {
+        MemSpace ms{};
+        ms.data = &current_mark;
+        return ms;
+    }
+
+    bool is_current() const { return data == &current_mark; }
 
     LocalMemSpace *local() const { return local_; }
 };

@@ -1,6 +1,7 @@
 #pragma once
 #include <interface/mem/allocable.hpp>
 #include <mm/phy.hpp>
+#include "../space.hpp"
 
 namespace arch {
     
@@ -8,14 +9,6 @@ using namespace mem;
 
 class segment : public ImageMemoryUnit {
 public:
-    // 整个 MemSpace 的 local：段选择子。
-    class Space : public LocalMemSpace {
-        u16 selector_;
-    public:
-        explicit Space(u16 selector): selector_{selector} {}
-        u16 selector() const { return selector_; }
-    };
-
     // 单次 ImageMemoryMap 的 local：该映射在段内的区间。
     class Local : public LocalImageMemoryMap {
         u32 image_;
@@ -40,6 +33,8 @@ public:
     void unmap(mem::LocalMemSpace *, mem::LocalImageMemoryMap *) override;
 
     mem::LocalMemSpace *resolve(mem::MemSpace) override;
+
+    void enter(mem::LocalMemSpace *) override;
 };
     
 } // namespace arch 

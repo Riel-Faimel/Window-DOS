@@ -1,6 +1,7 @@
 #include "exCOM.hpp"
 #include <SrvDevMgr/DLS.hpp>
-#define LocalDebug
+#include <mm/mm.hpp>
+//#define LocalDebug
 #include <global/macro.hpp>
 
 bool exCOM::execable(CDMHandle *win_) {
@@ -21,12 +22,22 @@ bool exCOM::execable(CDMHandle *win_) {
 }
 
 void exCOM::load() {
-    driverletterspace->read((void*)buf.text_start, win, buf.text_offset, buf.text_size);
+    const u32 text = reinterpret_cast<u32>(buf.text_start);
+    const u32 data = reinterpret_cast<u32>(buf.data_start);
+    const u32 lo = text < data ? text : data;
+    const u32 text_end = text + static_cast<u32>(buf.text_size);
+    const u32 data_end = data + static_cast<u32>(buf.data_size + buf.bss_size);
+    const u32 end = text_end > data_end ? text_end : data_end;
+
+    memorymanager.alloc(mem::MemSpace::current(), (lo & 0xFFFu) + (end - lo),
+                        {.want = lo, .ring = 3, .write = 1});
+
+    driverletterspace->read((void*)text, win, buf.text_offset, buf.text_size);
     if (buf.data_size > 0) {
-        driverletterspace->read((void*)buf.data_start, win, buf.data_offset, buf.data_size);
+        driverletterspace->read((void*)data, win, buf.data_offset, buf.data_size);
     }
     if (buf.bss_size > 0) {
-        __builtin_memset((void*)((u8 *)buf.data_start + buf.data_size), 0, buf.bss_size);
+        __builtin_memset((void*)(data + buf.data_size), 0, buf.bss_size);
     }
 
     #undef LocalDebug

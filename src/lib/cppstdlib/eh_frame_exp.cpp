@@ -34,7 +34,7 @@ protected:
     static const u8 *read_uleb(const u8 *p, u32 &value) {
         u32 result = 0;
         u32 shift = 0;
-        for (;;) {
+        while(1) {
             u8 byte = *p++;
             result |= (u32)(byte & 0x7f) << shift;
             if (!(byte & 0x80)) break;

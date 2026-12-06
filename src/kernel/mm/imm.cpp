@@ -23,7 +23,7 @@ void ImageMemoryManager::append_cpu(arch::CPU &cpu, ProtectMod mod) {
     cpu.set_mod(mod);
 }
 MemSpace ImageMemoryManager::alloc(MemSpace parent, ProtectMod mod) {
-    if (!parent.data) parent = MemSpace{&root};
+    parent = real(parent);
 
     ImageMemoryUnit *unit = imu_l[mod];
     if (!unit) return {};
@@ -51,7 +51,7 @@ MemSpace ImageMemoryManager::alloc(MemSpace parent, ProtectMod mod) {
 }
 
 LocalMemSpace *ImageMemoryManager::resolve(MemSpace ms) {
-    if (!ms.data) ms = MemSpace{&root};
+    ms = real(ms);
 
     auto &space = static_cast<MemSpaceNode *>(ms.data)->sr;
     ImageMemoryUnit *unit = imu_l[space.mod];
@@ -61,9 +61,13 @@ LocalMemSpace *ImageMemoryManager::resolve(MemSpace ms) {
 }
 
 void ImageMemoryManager::dlloc(MemSpace ms) {
-    if (!ms.data || ms.data == &root) return;
+    ms = real(ms);
+    if (ms.data == &root) return;
 
     auto &space = static_cast<MemSpaceNode *>(ms.data)->sr;
+
+    for (auto *at = current; at; at = at->fa_n)
+        if (at == &space) return;
 
     while (space.son_l) {
         auto *child = space.son_l;
@@ -171,7 +175,7 @@ void ImageMemoryManager::unmap_tree(
 }
 
 MapHandle ImageMemoryManager::map(MemSpace ms, ImageMemoryMap mmap, mem::MemAttr attr) {
-    if (!ms.data) ms = MemSpace{&root};
+    ms = real(ms);
 
     MemSpaceNode::MapRecord *root_record = nullptr;
 
@@ -189,15 +193,14 @@ MapHandle ImageMemoryManager::map(MemSpace ms, ImageMemoryMap mmap, mem::MemAttr
 }
 void ImageMemoryManager::unmap(MemSpace ms, MapHandle handle) {
     if (!handle.data) return;
-    if (!ms.data) ms = MemSpace{&root};
+    ms = real(ms);
 
     auto *target = static_cast<MemSpaceNode::MapRecord *>(handle.data);
     unmap_tree(*static_cast<MemSpaceNode *>(ms.data), target->data);
 }
 
-void ImageMemoryManager::move(MemSpace ms, ProtectMod from, ProtectMod to)
-{
-    if (!ms.data) ms = MemSpace{&root};
+void ImageMemoryManager::move(MemSpace ms, ProtectMod from, ProtectMod to) {
+    ms = real(ms);
     auto &space = static_cast<MemSpaceNode *>(ms.data)->sr;
     if (space.mod != from) return;
 
@@ -235,4 +238,64 @@ void ImageMemoryManager::move(MemSpace ms, ProtectMod from, ProtectMod to)
 
     space.local = new_space;
     space.mod = to;
+}
+
+MemSpace ImageMemoryManager::real(MemSpace ms) {
+    if (ms.is_current()) return MemSpace{static_cast<void *>(current)};
+    if (!ms.data) return MemSpace{&root};
+    return ms;
+}
+
+bool ImageMemoryManager::enter(MemSpace child) {
+    child = real(child);
+    if (child.data == &root) return false;
+
+    auto &node = static_cast<MemSpaceNode *>(child.data)->sr;
+
+    MemSpaceNode::SpaceRecord *path[level_max];
+    unsigned steps = 0;
+    for (auto *at = &node; at && at != current; at = at->fa_n) {
+        if (steps == level_max) return false;
+        path[steps++] = at;
+    }
+    if (!steps || path[steps - 1]->fa_n != current) return false;
+    if (depth + steps > level_max) return false;
+
+    for (unsigned i = steps; i-- > 0;) {
+        MemSpaceNode::SpaceRecord *step = path[i];
+        ImageMemoryUnit *unit = imu_l[step->mod];
+        if (!unit) {
+            back();
+            return false;
+        }
+
+        unit->enter(step->local);
+        levels[depth].prev = current;
+        levels[depth].group = (i == steps - 1);
+        ++depth;
+
+        current = step;
+    }
+    return true;
+}
+
+void ImageMemoryManager::back() {
+    while(1) {
+        if (!depth) return;
+
+        --depth;
+        ImageMemoryUnit *unit = imu_l[current->mod];
+        MemSpaceNode::SpaceRecord *prev = levels[depth].prev
+            ? levels[depth].prev
+            : &root.sr;
+
+        if (unit) unit->enter(prev->local);
+
+        const bool group = levels[depth].group;
+        current = prev;
+        levels[depth].prev = nullptr;
+        levels[depth].group = false;
+
+        if (group) return;
+    }
 }

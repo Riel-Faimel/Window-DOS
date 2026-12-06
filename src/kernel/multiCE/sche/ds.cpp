@@ -43,6 +43,8 @@ HotFunc [[noreturn]] void DefaultScheduler::handle_trap(unsigned code) {
         exit();
     } else if (code == 0) {
         yield();
+    } else if (code == 3 || code == 4) {
+        rest();
     }
 
     ScheduleDecision();
@@ -58,13 +60,17 @@ HotFunc void DefaultScheduler::yield() {
     context_local = nullptr;
 }
 
-HotFunc void DefaultScheduler::wait(TCB *tid) {
+HotFunc void DefaultScheduler::rest() {
     if (sleeplist != nullptr) {
         sleeplist->prev = context_local;
     }
     context_local->next = sleeplist;
     sleeplist = context_local;
     context_local = nullptr;
+}
+
+HotFunc void DefaultScheduler::wait(TCB *tid) {
+    rest();
 
     // construct the frame on the target TCB
     tid->tcb_push(TCBField::flags);
@@ -74,11 +80,40 @@ HotFunc void DefaultScheduler::wait(TCB *tid) {
 }
 
 HotFunc void DefaultScheduler::exit() {
-    ctx.destroy(context_local);
+    TCB *self = context_local;
+
+
+    if (self->pcb) {
+        PCB *me = self->pcb;
+        PCB *parent = me->parent;
+
+        me->main = nullptr;
+        me->parent = nullptr;
+
+        for (auto *child : me->child) child->parent = nullptr;
+
+        if (parent) {
+            parent->child.remove(me);
+            if (parent->main) wake(parent->main);
+        }
+    }
+
+    ctx.destroy(self);
     context_local = nullptr;
 }
 
 void DefaultScheduler::cut(TCB *tid, size_t num, void *argv) {
+    TCB **link = &sleeplist;
+    while (*link && *link != tid) link = &(*link)->next;
+    if (*link) {
+        *link = tid->next;
+        tid->prev = nullptr;
+
+        TCB *&nextlist = up_is_running ? downlist : uplist;
+        tid->next = nextlist;
+        nextlist = tid;
+    }
+
     tid->tcb_push(TCBField::flags);
     tid->tcb_push(TCBField::ip);
     tid->tcb_push(TCBField::word, num);
@@ -99,6 +134,19 @@ HotFunc void DefaultScheduler::wake(TCB *tid, size_t wake_num) {
     tid->next = nextlist;
     nextlist = tid;
     tid->tcb_push(TCBField::word, wake_num);
+}
+
+HotFunc void DefaultScheduler::wake(TCB *tid) {
+    TCB **link = &sleeplist;
+    while (*link && *link != tid) link = &(*link)->next;
+    if (!*link) return;
+
+    *link = tid->next;
+    tid->prev = nullptr;
+
+    TCB *&nextlist = up_is_running ? downlist : uplist;
+    tid->next = nextlist;
+    nextlist = tid;
 }
 
 void DefaultScheduler::set_time_size(TCB *tcb, u16 time) {

@@ -8,6 +8,7 @@
 extern "C" {
     void _Sexit();
     void _Sint_sche();
+    void _Srest();
     void basic_time_handler();
 }
 namespace {

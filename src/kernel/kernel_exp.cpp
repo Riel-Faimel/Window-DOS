@@ -33,20 +33,20 @@ void LoaderMain(){
         kout << "[BOOT] start INIT.COM\n";
         //asm volatile ("int $13");
         ASMLabelMark(LoaderMain_StartB_INIT_EXE)
-        auto err = taskmgr.exec("B:\\INIT.COM", 0, nullptr);
+        auto err = taskmgr.exec("B:\\System\\INIT.COM", 0, nullptr);
         ASMLabelMark(INIT_Load_Done)
         switch (err) {
         case FexecExceptionCode::NoException: {
             thread::exit(); // init thread sleep
         } break;
         case FexecExceptionCode::OpenFileFailed: {
-            kout << "[BOOT] <Exception> \"B:\\INIT.COM\" not found\n";
+            kout << "[BOOT] <Exception> \"B:\\System\\INIT.COM\" not found\n";
         } break;
         case FexecExceptionCode::DLSFault: {
             kout << "[BOOT] <Fault> File System Fault\n";
         } break;
         case FexecExceptionCode::NoExecutable: {
-            kout << "[BOOT] <Fault> \"B:\\INIT.COM\" can execute\n";
+            kout << "[BOOT] <Fault> \"B:\\System\\INIT.COM\" can execute\n";
         } break;
         default: {
             kout << "[BOOT] <Fault> Bad Fault\n";

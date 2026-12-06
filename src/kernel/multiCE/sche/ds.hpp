@@ -25,8 +25,10 @@ public:
 
     void exit();
     void yield();
+    void rest();
     void wait(TCB *tid);
     void wake(TCB *tid, size_t wake_num);
+    void wake(TCB *tid);
     void cut(TCB *tid, size_t num, void *argv);
     void set_time_size(TCB *tcb, u16 time);
 

@@ -28,8 +28,11 @@ public:
     // scheduler control
     virtual void preempt() = 0;
     virtual void collabora() = 0;
+    virtual void wake(TCB *tid) = 0;
+    virtual void cut(TCB *tid, size_t num, void *argv) = 0;
+    virtual void reg_int(TCB *tid, void *handler) = 0;
     virtual TCB *run(
-        void (*)(size_t, void *), size_t, void *, mem::LocalMemSpace *, size_t time = 1, u8 ring = 3
+        void (*)(size_t, void *), size_t, void *, mem::MemSpace, size_t time = 1, u8 ring = 3
     ) = 0;
 
     // interrupt regist

@@ -24,27 +24,27 @@ LocalMemSpace *segment::alloc()
         nullptr, 0xFFFFF, descrptor::DType::Read_write, 0
     );
     if (!selector) return nullptr;
-    return new Space{static_cast<u16>(selector)};
+    return new space{0, static_cast<u16>(selector)};
 }
 
-void segment::dlloc(LocalMemSpace *space)
+void segment::dlloc(LocalMemSpace *raw)
 {
-    auto *local = static_cast<Space *>(space);
+    auto *local = static_cast<space *>(raw);
     if (!local) return;
 
     GDT *gdt = current_gdt();
-    if (gdt) gdt->clear_segment(local->selector());
+    if (gdt) gdt->clear_segment(local->ldtr);
     delete local;
 }
 
 LocalImageMemoryMap *segment::map(
-    LocalMemSpace *space, ImageMemoryMap mmap, MemAttr attr
+    LocalMemSpace *raw, ImageMemoryMap mmap, MemAttr attr
 )
 // image / preimage 是相对 local 选择子的段内偏移
 {
-    auto *space_local = static_cast<Space *>(space);
-    if (!space_local || !space_local->selector()) return nullptr;
-    const u32 selector = space_local->selector();
+    auto *local = static_cast<space *>(raw);
+    if (!local || !local->ldtr) return nullptr;
+    const u32 selector = local->ldtr;
 
     GDT *gdt = current_gdt();
     if (!gdt) return nullptr;
@@ -80,19 +80,30 @@ LocalImageMemoryMap *segment::map(
 }
 
 void segment::unmap(
-    LocalMemSpace *space, LocalImageMemoryMap *map
+    LocalMemSpace *raw, LocalImageMemoryMap *map
 ) {
-    auto *space_local = static_cast<Space *>(space);
+    auto *local = static_cast<space *>(raw);
     auto *mapped = static_cast<Local *>(map);
-    if (!space_local || !mapped) return;
+    if (!local || !mapped) return;
 
     GDT *gdt = current_gdt();
-    if (gdt) gdt->clear_segment(space_local->selector());
+    if (gdt) gdt->clear_segment(local->ldtr);
     delete mapped;
 }
 
 LocalMemSpace *segment::resolve(MemSpace ms) {
-    return static_cast<Space *>(ms.local());
+    return ms.local();
+}
+
+void segment::enter(LocalMemSpace *raw) {
+    auto *local = static_cast<space *>(raw);
+
+    u16 prev = 0;
+    asm volatile ("sldt %0" : "=m"(prev));
+
+    if (local && local->ldtr && local->ldtr != prev) {
+        asm volatile ("lldt %0" : : "r"(local->ldtr));
+    }
 }
 
 } // namespace arch

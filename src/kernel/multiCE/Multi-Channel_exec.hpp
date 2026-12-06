@@ -16,7 +16,9 @@ public:
     TCB *run(
         void (*)(size_t, void *), size_t, void *, mem::MemSpace, size_t time = 1, u8 ring = 3
     );
-    void cut(size_t cpuid, struct TCB *tid, size_t intnum);
+    void cut(size_t cpuid, struct TCB *tid, size_t intnum, void *argv);
+    void wake(size_t cpuid, struct TCB *tid);
+    void reg_int(size_t cpuid, struct TCB *tid, void *handler);
 };
 
 extern "C" {

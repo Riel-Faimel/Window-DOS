@@ -34,8 +34,11 @@ public:
     // scheduler control
     void preempt() override;
     void collabora() override;
+    void wake(TCB *tid) override;
+    void cut(TCB *tid, size_t num, void *argv) override;
+    void reg_int(TCB *tid, void *handler) override;
     TCB *run(
-        void (*)(size_t, void *), size_t, void *, mem::LocalMemSpace *, size_t time = 1, u8 ring = 3
+        void (*)(size_t, void *), size_t, void *, mem::MemSpace, size_t time = 1, u8 ring = 3
     ) override;
 
     // interrupt regist

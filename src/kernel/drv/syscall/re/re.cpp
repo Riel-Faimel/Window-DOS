@@ -1,209 +1,254 @@
+//#define LocalDebug
 #include "syscall.hpp"
+#include <TaskMgr/TM.hpp>
+#include <HL/list>
+#include <HL/queue>
+#include <interface/exec/PCB.hpp>
+#include <thread>
+#include "work.hpp"
 
 SYSCALL_ENTRY(renewDOSsyscall, 0x2f, renewDOS_entry, NativeEax)
 
-namespace {
-
-struct cluster_entry {
-    unsigned size;
-    unsigned attr;
-    unsigned name_len;
-    char name[];
-
-    char operator [] (unsigned i) const {
-        if (i >= name_len) return '\0';
-        return name[i];
+#define RE_WORKER_STUB(name)                                                \
+    extern "C" __attribute__((naked)) void name##_stub() {                  \
+        asm volatile (                                                      \
+            "popl %%eax\n"                                                  \
+            "popl %%ecx\n"                                                  \
+            "pushl %%eax\n"                                                 \
+            "call " #name "_work\n"                                         \
+            "addl $4, %%esp\n"                                              \
+            "movl (%%esp), %%eax\n"                                         \
+            "addl $8, %%esp\n"                                              \
+            "jmp *%%eax\n"                                                  \
+            ::: "memory");                                                  \
     }
-};
 
+RE_WORKER_STUB(print)
+RE_WORKER_STUB(run_thread)
+RE_WORKER_STUB(stream_open)
+RE_WORKER_STUB(stream_read)
+RE_WORKER_STUB(cluster_open)
+RE_WORKER_STUB(cluster_read)
+RE_WORKER_STUB(stream_close)
+RE_WORKER_STUB(cluster_close)
+RE_WORKER_STUB(cluster_write)
+RE_WORKER_STUB(cluster_list)
+RE_WORKER_STUB(cluster_create)
+RE_WORKER_STUB(cluster_delete)
+RE_WORKER_STUB(exec)
+RE_WORKER_STUB(wait)
+
+void renewDOSsyscall::loop(size_t, void *) {
+    while(1) thread::rest();
 }
 
 void renewDOSsyscall::handle(SyscallArgs &args) {
+    LocalDebugInfo(kout << "[n" << (int)args.number << "]";)
+    size_t self = 0;
+    asm volatile ("movl %%fs:8, %0" : "=r"(self));
+    auto *x86 = static_cast<arch::X86TCB *>(reinterpret_cast<TCB *>(self));
+    TCB *caller = reinterpret_cast<TCB *>(self);
+
     switch (args.number) {
     case syscall::re::print: {
-        auto *str = reinterpret_cast<const char *>(args.arg0);
-        if (!str) {
-            args.error = true;
-            break;
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&print_stub);
         }
-        LocalDebugInfo(kout << "[T" << (int)str[0] << "]";)
-        kout << str;
+        auto *c = new PrintCall{
+            reinterpret_cast<const char *>(args.arg0),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
     case syscall::re::run_thread: {
-        args.ret = reinterpret_cast<size_t>(Multi_Channel_executor.run(
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&run_thread_stub);
+        }
+        auto *c = new RunThreadCall{
             reinterpret_cast<void (*)(size_t, void *)>(args.arg0),
             args.arg1,
             reinterpret_cast<void *>(args.arg2),
-            {},
-            args.arg3 ? args.arg3 : 1
-        ));
+            args.arg3,
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
     case syscall::re::stream_open: {
-        auto *name = reinterpret_cast<const char *>(args.arg0);
-        if (!sdm || !name) {
-            args.error = true;
-            break;
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&stream_open_stub);
         }
-
-        auto *win = window_manager.sdm_open(String{name});
-        if (!win) {
-            args.error = true;
-            break;
-        }
-        args.ret = reinterpret_cast<size_t>(win);
+        auto *c = new StreamOpenCall{
+            reinterpret_cast<const char *>(args.arg0),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
     case syscall::re::stream_read: {
-        auto *win = reinterpret_cast<SDMHandle *>(args.arg0);
-        auto *buf = reinterpret_cast<void *>(args.arg1);
-        if (!win || !buf) {
-            args.error = true;
-            break;
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&stream_read_stub);
         }
-        args.ret = sdm->read(*win, buf, static_cast<unsigned>(args.arg2));
-        LocalDebugInfo(if (args.ret) kout << "[S" << (int)args.ret << "]";)
+        auto *c = new StreamReadCall{
+            reinterpret_cast<SDMHandle *>(args.arg0),
+            reinterpret_cast<void *>(args.arg1),
+            static_cast<unsigned>(args.arg2),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
     case syscall::re::cluster_open: {
-        auto *path = reinterpret_cast<const char *>(args.arg0);
-        if (!driverletterspace || !path) {
-            args.error = true;
-            break;
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&cluster_open_stub);
         }
-
-        auto *win = window_manager.cdm_open(String{path});
-        if (!win) {
-            args.error = true;
-            break;
-        }
-        args.ret = reinterpret_cast<size_t>(win);
+        auto *c = new ClusterOpenCall{
+            reinterpret_cast<const char *>(args.arg0),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
     case syscall::re::cluster_read: {
-        auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
-        auto *buf = reinterpret_cast<void *>(args.arg1);
-        if (!win || !buf || !driverletterspace) {
-            args.error = true;
-            break;
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&cluster_read_stub);
         }
-
-        const unsigned got = driverletterspace->read(
-            buf,
-            win,
+        auto *c = new ClusterReadCall{
+            reinterpret_cast<CDMHandle *>(args.arg0),
+            reinterpret_cast<void *>(args.arg1),
             static_cast<unsigned>(args.arg2),
-            static_cast<unsigned>(args.arg3)
-        );
-        if (got == static_cast<unsigned>(-1)) {
-            args.error = true;
-            break;
-        }
-        args.ret = got;
+            static_cast<unsigned>(args.arg3),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
     case syscall::re::stream_close: {
-        auto *win = reinterpret_cast<SDMHandle *>(args.arg0);
-        if (!win) {
-            args.error = true;
-            break;
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&stream_close_stub);
         }
-        window_manager.close(win);
-        args.ret = 0;
+        auto *c = new StreamCloseCall{
+            reinterpret_cast<SDMHandle *>(args.arg0),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
     case syscall::re::cluster_close: {
-        auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
-        if (!win) {
-            args.error = true;
-            break;
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&cluster_close_stub);
         }
-        window_manager.close(win);
-        args.ret = 0;
+        auto *c = new ClusterCloseCall{
+            reinterpret_cast<CDMHandle *>(args.arg0),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
     case syscall::re::cluster_write: {
-        auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
-        auto *buf = reinterpret_cast<void *>(args.arg1);
-        if (!win || !buf || !driverletterspace) {
-            args.error = true;
-            break;
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&cluster_write_stub);
         }
-
-        const unsigned put = driverletterspace->write(
-            buf,
-            win,
+        auto *c = new ClusterWriteCall{
+            reinterpret_cast<CDMHandle *>(args.arg0),
+            reinterpret_cast<void *>(args.arg1),
             static_cast<unsigned>(args.arg2),
-            static_cast<unsigned>(args.arg3)
-        );
-        if (put == static_cast<unsigned>(-1)) {
-            args.error = true;
-            break;
-        }
-        args.ret = put;
+            static_cast<unsigned>(args.arg3),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
     case syscall::re::cluster_list: {
-        auto *win = reinterpret_cast<CDMHandle *>(args.arg0);
-        auto *out = reinterpret_cast<char *>(args.arg1);
-        const unsigned bytes = static_cast<unsigned>(args.arg2);
-        if (!win || !out || !bytes || !driverletterspace) {
-            args.error = true;
-            break;
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&cluster_list_stub);
         }
-
-        const auto *items = driverletterspace->list(win);
-        if (!items) {
-            args.error = true;
-            break;
-        }
-
-        unsigned used = 0;
-        for (auto &e : *items) {
-            const unsigned len = e.name.length();
-            const unsigned step = sizeof(cluster_entry) + ((len + 3u) & ~3u);
-            if (used + step > bytes) break;
-
-            auto *rec = reinterpret_cast<cluster_entry *>(out + used);
-            rec->size = static_cast<unsigned>(e.size);
-            rec->attr = e.attr;
-            rec->name_len = len;
-
-            char *name = out + used + sizeof(cluster_entry);
-            for (unsigned i = 0; i < len; ++i) name[i] = e.name.c_str()[i];
-            for (unsigned i = len; i < ((len + 3u) & ~3u); ++i) name[i] = 0;
-
-            used += step;
-        }
-        args.ret = items->size();
+        auto *c = new ClusterListCall{
+            reinterpret_cast<CDMHandle *>(args.arg0),
+            reinterpret_cast<char *>(args.arg1),
+            static_cast<unsigned>(args.arg2),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
-    case syscall::re::cluster_create:
+    case syscall::re::cluster_create: {
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&cluster_create_stub);
+        }
+        auto *c = new ClusterCreateCall{
+            reinterpret_cast<const char *>(args.arg0),
+            static_cast<u32>(args.arg1),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
+    } break;
     case syscall::re::cluster_delete: {
-        auto *path = reinterpret_cast<const char *>(args.arg0);
-        if (!driverletterspace || !path) {
-            args.error = true;
-            break;
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&cluster_delete_stub);
         }
-
-        String full{path};
-        auto part = full.split(':');
-        if (part.size() < 2 || part[0].length() != 1) {
-            args.error = true;
-            break;
+        auto *c = new ClusterDeleteCall{
+            reinterpret_cast<const char *>(args.arg0),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
+    } break;
+    case syscall::re::exec: {
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&exec_stub);
         }
-
-        String root = part[0];
-        root.append(':');
-        root.append('\\');
-
-        auto *win = window_manager.cdm_open(root);
-        if (!win) {
-            args.error = true;
-            break;
+        auto *c = new ExecCall{
+            reinterpret_cast<const char *>(args.arg0),
+            args.arg1,
+            reinterpret_cast<void *>(args.arg2),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
+    } break;
+    case syscall::re::wait: {
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&wait_stub);
         }
-
-        const unsigned re = (args.number == syscall::re::cluster_create)
-            ? driverletterspace->create(win, part[1], static_cast<u32>(args.arg1))
-            : driverletterspace->del(win, part[1]);
-
-        window_manager.close(win);
-
-        args.ret = re;
-        args.error = re != 0;
+        auto *c = new WaitCall{
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
     default: {
-        args.error = true;
+        return;
     } break;
     }
 }

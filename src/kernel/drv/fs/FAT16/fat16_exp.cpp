@@ -1,6 +1,5 @@
 #pragma GCC optimize("O2")
 #include "fat16.hpp"
-#include <HL/array>
 
 InsideModuleRecord KrnlObj head_conv { []() -> Converter *{ return new FAT16conv; } };
 
@@ -64,7 +63,7 @@ unsigned FAT16::create(String path, u32 attr) {
 
     u16 cluster = 0;
 
-    for (;;) {
+    while(1) {
         const char *end = seg;
         while (*end && *end != '\\') ++end;
 
@@ -102,7 +101,7 @@ unsigned FAT16::delet(String path) {
     const char *leaf = seg;
     unsigned leaf_len = 0;
 
-    for (;;) {
+    while(1) {
         const char *end = seg;
         while (*end && *end != '\\') ++end;
 

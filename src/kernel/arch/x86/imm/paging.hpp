@@ -3,6 +3,7 @@
 #include <global/type.hpp>
 #include <global/memory.hpp>
 #include <interface/mem/allocable.hpp>
+#include "../space.hpp"
 
 namespace arch {
 
@@ -52,14 +53,6 @@ class paging : public ImageMemoryUnit {
     PageDirectoryEntry *kernel_pd = nullptr;
     void enable_paging(ImageMemoryUnit *prev);
 public:
-    // 整个 MemSpace 的 local：页目录。
-    class Space : public LocalMemSpace {
-        PageDirectoryEntry *pd_;
-    public:
-        explicit Space(PageDirectoryEntry *pd): pd_{pd} {}
-        PageDirectoryEntry *pd() const { return pd_; }
-    };
-
     // 单次 ImageMemoryMap 的 local：这次映射覆盖的虚拟区间。
     class Local : public LocalImageMemoryMap {
         u32 vaddr_;
@@ -85,6 +78,8 @@ public:
     void unmap(mem::LocalMemSpace *, mem::LocalImageMemoryMap *) override;
 
     mem::LocalMemSpace *resolve(mem::MemSpace) override;
+
+    void enter(mem::LocalMemSpace *) override;
 };
 
 } // namespace arch
