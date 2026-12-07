@@ -59,7 +59,38 @@ unsigned StreamDeviceManager::read(SDMHandle &win, void *buf, unsigned n) {
     if (!buf || n == 0 || !win.stm_handle) return 0;
 
     for (auto &e : space) {
-        if (e.id == win.stm_id) return e.stream->get(buf, win.stm_handle, n);
+        if (e.id != win.stm_id) continue;
+        if (auto *stm = dynamic_cast<IStream *>(e.stream))
+            return stm->get(buf, win.stm_handle, n);
+        return 0;   // 不是输入流
     }
     return 0;
+}
+
+void StreamDeviceManager::regist(SDMHandle &win, TCB *t) {
+    if (!t || !win.stm_handle) return;
+
+    for (auto &e : space) {
+        if (e.id != win.stm_id) continue;
+        if (auto *is = dynamic_cast<IntStream *>(e.stream)) is->regist(t);
+        return;
+    }
+}
+
+void StreamDeviceManager::cancel(SDMHandle &win, TCB *t) {
+    if (!t || !win.stm_handle) return;
+
+    for (auto &e : space) {
+        if (e.id != win.stm_id) continue;
+        if (auto *is = dynamic_cast<IntStream *>(e.stream)) is->cancel(t);
+        return;
+    }
+}
+
+void SDMHandle::regist(TCB *t) {
+    if (sdm) sdm->regist(*this, t);
+}
+
+void SDMHandle::cancel(TCB *t) {
+    if (sdm) sdm->cancel(*this, t);
 }

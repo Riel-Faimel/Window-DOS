@@ -25,26 +25,22 @@ public:
 
     StreamDeviceManager();
 
-    /**
-     * 注册一个流服务。名字重复会被拒绝（先到先得）。
-     */
     void regist(Stream *, String = String{});
 
-    /**
-     * 按名字打开：向 Stream 要一个 handle 挂到 SDMHandle 上。
-     * 返回 false 表示没找到这个流，或 Stream 拒绝了 open。
-     */
     bool open(SDMHandle &, String);
-
-    /**
-     * 关掉句柄在 Stream 上的那份缓冲。
-     */
     void close(SDMHandle &);
 
     /**
      * 从窗口句柄读 n 个字节，返回实际读到的数量（0 = 现在没有数据）。
      */
     unsigned read(SDMHandle &, void *buf, unsigned n);
+
+    /**
+     * 把等待数据的线程登记到句柄背后的 IntStream 上 / 撤销登记。
+     * 背后的流不是 IntStream 时什么也不做。
+     */
+    void regist(SDMHandle &, TCB *);
+    void cancel(SDMHandle &, TCB *);
 };
 
 extern StreamDeviceManager *sdm;

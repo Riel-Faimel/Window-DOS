@@ -26,7 +26,6 @@ SYSCALL_ENTRY(renewDOSsyscall, 0x2f, renewDOS_entry, NativeEax)
 RE_WORKER_STUB(print)
 RE_WORKER_STUB(run_thread)
 RE_WORKER_STUB(stream_open)
-RE_WORKER_STUB(stream_read)
 RE_WORKER_STUB(cluster_open)
 RE_WORKER_STUB(cluster_read)
 RE_WORKER_STUB(stream_close)
@@ -37,6 +36,22 @@ RE_WORKER_STUB(cluster_create)
 RE_WORKER_STUB(cluster_delete)
 RE_WORKER_STUB(exec)
 RE_WORKER_STUB(wait)
+
+// read worker 同时跑两类投递：缺省 tag = 0 是 syscall 调用对象，
+// tag = 1 是 IntStream 投递过来的数据事件。
+extern "C" __attribute__((naked)) void stream_read_stub() {
+    asm volatile (
+        "popl %%eax\n"
+        "popl %%ecx\n"
+        "pushl %%ecx\n"
+        "pushl %%eax\n"
+        "call stream_read_pump\n"
+        "addl $8, %%esp\n"
+        "movl (%%esp), %%eax\n"
+        "addl $8, %%esp\n"
+        "jmp *%%eax\n"
+        ::: "memory");
+}
 
 void renewDOSsyscall::loop(size_t, void *) {
     while(1) thread::rest();
@@ -92,7 +107,7 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         };
         Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
-    case syscall::re::stream_read: {
+    case syscall::re::stream_read_block: {
         static TCB *worker = nullptr;
         if (!worker) {
             worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
@@ -246,6 +261,12 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
             x86->frame.context.xax, x86->frame.xflag, caller
         };
         Multi_Channel_executor.cut(0, worker, 0, c);
+    } break;
+    case syscall::re::stream_read_int: {
+        // 中断流的读：入口占位，暂不实现。
+    } break;
+    case syscall::re::stream_read_plain: {
+        // 普通流的读：入口占位，暂不实现。
     } break;
     default: {
         return;

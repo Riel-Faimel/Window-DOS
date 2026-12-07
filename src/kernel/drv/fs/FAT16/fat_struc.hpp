@@ -135,4 +135,7 @@ enum class ifMatch : u8 {
     // fault
     NoCluster,
     BrokenDir,
+
+    // 目录项首字节 0x00：目录到此结束
+    End,
 };

@@ -362,9 +362,9 @@ unsigned DLS::del(CDMHandle *h, String s){
     else return (unsigned)-1;
 }
 
-unsigned DLS::cmd(CDMHandle *h, unsigned n, String s, void *argv, unsigned argc){
+unsigned DLS::control(CDMHandle *h, unsigned n, String s, void *argv, unsigned argc){
     if (auto d = search_disk(h);d)
-    return d->cmd(n, s, argv, argc);
+    return d->control(n, s, argv, argc);
     else return -1;
 }
 

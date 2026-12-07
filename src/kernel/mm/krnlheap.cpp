@@ -379,6 +379,48 @@ void operator delete[](void *ptr) { return heap.dlloc(ptr); }
 void operator delete[](void *ptr, size_t size) { return heap.dlloc(ptr, size); }
 
 /**
+ * 扩展对齐分配（编译器为 alignas(N) 且 N > 默认对齐的类型自动选择这一组）。
+ *
+ * heap 的 payload 至少 4 字节对齐（ObjHeader 8 字节，size class 槽位 8 对齐），
+ * 所以可以在数据块前面留一个字存 raw 指针：
+ *   p - raw >= align_pad      —— 头部落在块内
+ *   p + size <= raw + size + align —— 分配 size + align 就够
+ * 释放时用存下的 raw 指针，heap 按指针查 zone，不需要 size。
+ */
+namespace {
+constexpr size_t align_pad = sizeof(void *);
+
+void *aligned_alloc(size_t size, size_t align) {
+    void *raw = heap.alloc(size + align);
+    if (!raw) return nullptr;
+
+    const auto base = reinterpret_cast<uintptr_t>(raw);
+    const auto ptr = (base + align_pad + align - 1) & ~(uintptr_t)(align - 1);
+
+    reinterpret_cast<void **>(ptr)[-1] = raw;
+    return reinterpret_cast<void *>(ptr);
+}
+
+void aligned_free(void *ptr) {
+    if (!ptr) return;
+    heap.dlloc(reinterpret_cast<void **>(ptr)[-1]);
+}
+} // namespace
+
+void *operator new(size_t size, std::align_val_t al) {
+    return aligned_alloc(size, static_cast<size_t>(al));
+}
+
+void *operator new[](size_t size, std::align_val_t al) {
+    return aligned_alloc(size, static_cast<size_t>(al));
+}
+
+void operator delete(void *ptr, std::align_val_t) { aligned_free(ptr); }
+void operator delete[](void *ptr, std::align_val_t) { aligned_free(ptr); }
+void operator delete(void *ptr, size_t, std::align_val_t) { aligned_free(ptr); }
+void operator delete[](void *ptr, size_t, std::align_val_t) { aligned_free(ptr); }
+
+/**
  *     ^
  *    | |
  *    | |

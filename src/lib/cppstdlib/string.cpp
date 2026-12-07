@@ -164,11 +164,10 @@ void String::clear(){
 }
 
 void String::append(char c){
-    String result(len + 1);
-    for(unsigned i = 0;i < len;i++)result.data[i] = data[i];
-    result.data[len] = c;
-    result.data[len + 1] = '\0';
-    *this = result;
+    // 原实现用 String(len + 1) 当“长度构造”，但那其实是“数字转十六进制”的
+    // 构造函数（见 String(unsigned)），结果 len 变成十六进制串的长度，写
+    // data[len]/data[len+1] 还会越界。直接复用 operator+(char)。
+    *this = rtl::move(*this + c);
 }
 void String::append(const char *s){
     *this = *this + String(s);

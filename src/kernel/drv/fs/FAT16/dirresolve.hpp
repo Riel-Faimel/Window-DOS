@@ -45,6 +45,10 @@ protected:
             case ifMatch::NotFound: {
                 // loop
             } break;
+            case ifMatch::End: {
+                // 目录结束标记：后面不会再有有效项
+                return {nullptr, ifMatch::NotFound};
+            } break;
             case ifMatch::BrokenDir: {
                 return {nullptr, situation};
             } break;
@@ -66,7 +70,11 @@ protected:
         };
         
         const u8 head = static_cast<u8>(entry->_8_3FN.name[0]);
-        if (head == 0x00 || head == 0xE5) {
+        if (head == 0x00) {
+            // 目录结束：不再往后扫，否则子目录会一路读到簇链尾并报 NoCluster
+            return ifMatch::End;
+        }
+        if (head == 0xE5) {
             index++;
             return ifMatch::NotFound;
         }
@@ -87,7 +95,7 @@ protected:
             if (err) return ifMatch::NoCluster;
 
             const u8 sfn_head = static_cast<u8>(sfn->_8_3FN.name[0]);
-            if (sfn_head == 0x00) return ifMatch::NotFound;
+            if (sfn_head == 0x00) return ifMatch::End;
             if (sfn_head == 0xE5) return ifMatch::NotFound;
 
             LocalDebugInfo(

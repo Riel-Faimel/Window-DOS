@@ -203,7 +203,49 @@ extern "C" void stream_open_work(StreamOpenCall &c) {
     Multi_Channel_executor.wake(0, caller);
 }
 
+static unsigned char read_leftover[8];
+static unsigned read_leftover_n = 0;
+
 extern "C" void stream_read_work(StreamReadCall &c) {
+    // 上次 IntEvent 里没塞完的字节（比如方向键的 ESC [ A 三字节，
+    // 而调用者只 read 了 1 字节）先交付，避免丢字节和“下一键才触发”。
+    if (read_leftover_n > 0) {
+        if (!c.buf) {
+            c.ret = 0;
+            c.flag |= 1u;
+        } else {
+            bool entered = false;
+            if (c.caller->pcb) entered = imagememorymanager.enter(c.caller->pcb->ms);
+
+            unsigned n = c.n < read_leftover_n ? c.n : read_leftover_n;
+            auto *out = static_cast<char *>(c.buf);
+            for (unsigned i = 0; i < n; ++i) out[i] = static_cast<char>(read_leftover[i]);
+            for (unsigned i = n; i < read_leftover_n; ++i)
+                read_leftover[i - n] = read_leftover[i];
+            read_leftover_n -= n;
+
+            c.ret = n;
+            c.flag &= ~1u;
+            if (entered) imagememorymanager.back();
+        }
+
+        TCB *caller = c.caller;
+        delete &c;
+        Multi_Channel_executor.wake(0, caller);
+        return;
+    }
+
+    size_t self = 0;
+    asm volatile ("movl %%fs:8, %0" : "=r"(self));
+    TCB *worker = reinterpret_cast<TCB *>(self);
+
+    // 先挂请求再注册：regist 里可能立刻 dispatch，需要 req 已经就位。
+    if (worker) worker->wait_handler = reinterpret_cast<size_t>(&c);
+    if (c.win && worker) c.win->regist(worker);
+
+    // 流在注册时已经把这次读接走（dispatch 清了 wait_handler）。
+    if (worker && worker->wait_handler != reinterpret_cast<size_t>(&c)) return;
+
     bool entered = false;
     if (c.caller->pcb) entered = imagememorymanager.enter(c.caller->pcb->ms);
 
@@ -224,11 +266,65 @@ extern "C" void stream_read_work(StreamReadCall &c) {
 
     const bool idle = !c.ret && !(c.flag & 1u);
 
+    // 没数据：请求已经挂在 worker 上，等中断来取。
+    if (idle) return;
+
+    if (worker) worker->wait_handler = 0;
+
     TCB *caller = c.caller;
     delete &c;
 
-    if (idle) return;
     Multi_Channel_executor.wake(0, caller);
+}
+
+// IntStream 的数据事件：把字节投递到挂起的读请求，然后唤醒调用者。
+extern "C" void stream_read_data_work(IntEvent &ev) {
+    auto *c = static_cast<StreamReadCall *>(ev.req);
+
+    if (!c || !c->buf) {
+        delete &ev;
+        return;
+    }
+
+    bool entered = false;
+    if (c->caller->pcb) entered = imagememorymanager.enter(c->caller->pcb->ms);
+
+    unsigned n = ev.len;
+    if (n > c->n) n = c->n;
+
+    auto *out = static_cast<char *>(c->buf);
+    for (unsigned i = 0; i < n; ++i) out[i] = static_cast<char>(ev.data[i]);
+
+    // 事件比这次请求长：剩下的字节留给下一次 read，不能丢。
+    if (ev.len > n) {
+        unsigned extra = ev.len - n;
+        if (extra > sizeof(read_leftover)) extra = sizeof(read_leftover);
+        for (unsigned i = 0; i < extra; ++i)
+            read_leftover[i] = ev.data[n + i];
+        read_leftover_n = extra;
+    }
+
+    c->ret = n;
+    c->flag &= ~1u;
+
+    if (entered) imagememorymanager.back();
+
+    TCB *caller = c->caller;
+    delete c;
+    delete &ev;
+
+    Multi_Channel_executor.wake(0, caller);
+}
+
+extern "C" void stream_read_pump(void *arg, size_t tag) {
+    if (!arg) return;
+
+    if (tag) {
+        stream_read_data_work(*static_cast<IntEvent *>(arg));
+        return;
+    }
+
+    stream_read_work(*static_cast<StreamReadCall *>(arg));
 }
 
 extern "C" void cluster_open_work(ClusterOpenCall &c) {

@@ -2,6 +2,7 @@
 #define __include_interface_wm_wh_hpp
 
 #include <global/type.hpp>
+#include <interface/exec/TCB.hpp>
 #include <HL/queue>
 
 class WinHandle {
@@ -48,6 +49,8 @@ class SDMHandle : public WinHandle {
 
 public:
     int read(void *buf, unsigned n);
+    void regist(TCB *);
+    void cancel(TCB *);
 };
 
 class ThreadHandle : public WinHandle {

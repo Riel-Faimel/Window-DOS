@@ -34,6 +34,7 @@ struct MemAttr {
     u8 read : 1 = 0;
     u8 write : 1 = 0;
     u8 exec : 1 = 0;
+    u8 paged : 1 = 0; // 目标空间是否开启分页（决定 want==0 时能否用高位虚拟地址）
 };
     
 class PageNum {

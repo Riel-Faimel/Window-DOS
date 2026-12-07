@@ -330,7 +330,10 @@ HotFunc Cluster::EntryList FAT16::list(unsigned h) {
     return out;
 }
 
-unsigned FAT16::cmd(unsigned cmd_id, String param, void *, unsigned ){
+void FAT16::status() {
+}
+
+unsigned FAT16::control(unsigned cmd_id, String param, void *, unsigned ){
     switch (cmd_id) {
     case 0:
         set_filesystem_name(param.c_str());

@@ -10,7 +10,7 @@ enum re : size_t {
 print = 0x01,
 run_thread,
 stream_open,
-stream_read,
+stream_read_block,
 cluster_open,
 cluster_read,
 stream_close,
@@ -21,6 +21,8 @@ cluster_create,
 cluster_delete,
 exec,
 wait,
+stream_read_int,
+stream_read_plain,
 
 };
 

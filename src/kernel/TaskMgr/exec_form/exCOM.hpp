@@ -17,6 +17,7 @@ class exCOM : public ExecLoader {
         void *data_start;
         size_t data_size;
         size_t bss_size;
+        void *bss_start;
     } buf;
     #pragma pack(pop)
 public:

@@ -23,11 +23,18 @@ bool exCOM::execable(CDMHandle *win_) {
 
 void exCOM::load() {
     const u32 text = reinterpret_cast<u32>(buf.text_start);
-    const u32 data = reinterpret_cast<u32>(buf.data_start);
+    const u32 data_size = static_cast<u32>(buf.data_size);
+    const u32 data = data_size ? reinterpret_cast<u32>(buf.data_start) : text;
     const u32 lo = text < data ? text : data;
     const u32 text_end = text + static_cast<u32>(buf.text_size);
-    const u32 data_end = data + static_cast<u32>(buf.data_size + buf.bss_size);
-    const u32 end = text_end > data_end ? text_end : data_end;
+    const u32 data_end = data + data_size;
+
+    // .bss 可能因为对齐不和 data_end 重合；以 header 里的 ADDR(.bss) 为准。
+    const u32 bss = reinterpret_cast<u32>(buf.bss_start);
+    const u32 bss_end = (bss ? bss : data_end) + static_cast<u32>(buf.bss_size);
+    const u32 end = text_end > (data_end > bss_end ? data_end : bss_end)
+        ? text_end
+        : (data_end > bss_end ? data_end : bss_end);
 
     memorymanager.alloc(mem::MemSpace::current(), (lo & 0xFFFu) + (end - lo),
                         {.want = lo, .ring = 3, .write = 1});
@@ -37,7 +44,7 @@ void exCOM::load() {
         driverletterspace->read((void*)data, win, buf.data_offset, buf.data_size);
     }
     if (buf.bss_size > 0) {
-        __builtin_memset((void*)(data + buf.data_size), 0, buf.bss_size);
+        __builtin_memset((void*)(bss ? bss : data_end), 0, buf.bss_size);
     }
 
     #undef LocalDebug

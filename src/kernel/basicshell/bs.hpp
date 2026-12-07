@@ -10,6 +10,8 @@
 #include <interface/svm/data.hpp>
 #include <svm/svm.hpp>
 
+struct IntEvent;
+
 class BasicShell {
 public:
     // 参数种类：编译器据此决定是直接压整数，还是"压整数再 Open 成引用"。
@@ -100,6 +102,9 @@ private:
 public:
     BasicShell();
     ~BasicShell();
+
+    /** 键盘数据事件：由 IntStream 在 cut 上下文中调用，ev.req 是 this。 */
+    static void kbd_event(IntEvent &ev);
 
     /** 有没有打开到输入流（没有的话 read_line 会一直等）。 */
     bool ready() const { return win; }

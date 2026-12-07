@@ -77,8 +77,12 @@ void ps2::ps2_handler_c(){
              << " cs:eip=" << (int)ps2_saved_cs << ":" << (int)ps2_saved_eip
              << " eax=" << (int)ps2_saved_eax << "]";
     )
-    if (status & 0x20) self->mouse_buffer.push(data);
-    else self->buffer.push(data);
+    if (status & 0x20) {
+        self->mouse_buffer.push(data);
+    } else {
+        self->buffer.push(data);
+        if (self->kbd) self->kbd->dispatch();
+    }
 }
 
 void ps2::work() {
@@ -87,11 +91,15 @@ void ps2::work() {
     mid = krnlobjmgr.append(new PS2_MS{*this});
 
     // 键盘不直接对外，而是产出一个流服务对象挂到 SDM，使用者按名字取。
-    if (sdm) sdm->regist(new KBStream{*kb}, String("kbd"));
+    if (sdm) {
+        kbd = new KBStream{*kb};
+        sdm->regist(kbd, String("kbd"));
+    }
 }
 
 void ps2::off() {
     // delete obj
+    kbd = nullptr;
     buffer.clear();
     mouse_buffer.clear();
     krnlobjmgr.delet_(kid);

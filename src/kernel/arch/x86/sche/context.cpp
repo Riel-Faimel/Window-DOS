@@ -43,10 +43,15 @@ TCB *X86Context::create_thread(
 
     // x86 stacks grow down: xsp must start at the top of the allocation,
     // not at its base (the first push writes at xsp - 4).
-    auto *stack = memorymanager.alloc(
-        space, thread_stack_size,
-        {.ring = static_cast<u8>(code_seg & 3), .write = 1}
-    );
+    // 栈地址交给 mm：这里只声明目标空间是否分页、用户/可写。
+    // space.local() 为空（root/{}）时即使 cr3 非 0 也不是分页空间，
+    // 仍要保留 identity 映射（raw::map 只接受 image == preimage）。
+    mem::MemAttr attrs{};
+    attrs.ring = static_cast<u8>(code_seg & 3);
+    attrs.write = 1;
+    attrs.paged = (cr3 && space.local()) ? 1 : 0;
+
+    auto *stack = memorymanager.alloc(space, thread_stack_size, attrs);
     frame.xsp = ((size_t)stack + thread_stack_size) & ~(size_t)3;
 
     frame.xss = data_seg & 0xFFFF;

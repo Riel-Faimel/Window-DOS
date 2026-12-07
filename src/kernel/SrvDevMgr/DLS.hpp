@@ -100,7 +100,7 @@ public:
     unsigned create(CDMHandle *, String, u32 attr = 0);
     unsigned del(CDMHandle *, String);
     const Cluster::EntryList *list(CDMHandle *);
-    unsigned cmd(CDMHandle *, unsigned, String, void *argv, unsigned argc);
+    unsigned control(CDMHandle *, unsigned, String, void *argv, unsigned argc);
     /**
      * mmap(Window, String) for map handling object to memory
      */

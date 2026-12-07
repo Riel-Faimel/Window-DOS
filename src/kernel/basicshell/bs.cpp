@@ -1,8 +1,29 @@
 #pragma GCC optimize("Os")
 #include "_bs.hpp"
 #include <WM/wm.hpp>
+#include <thread>
+#include <multiCE/Multi-Channel_exec.hpp>
 
 using namespace svm;
+
+extern "C" void kbd_event_work(IntEvent &ev) {
+    BasicShell::kbd_event(ev);
+}
+
+// IntStream 把 IntEvent 作为一个“调用”切进 shell 线程；这个桩负责把
+// (num, argv) 取出来交给 kbd_event_work，再回到被切开的执行点。
+extern "C" __attribute__((naked)) void kbd_event_stub() {
+    asm volatile (
+        "popl %%eax\n"
+        "popl %%ecx\n"
+        "pushl %%eax\n"
+        "call kbd_event_work\n"
+        "addl $4, %%esp\n"
+        "movl (%%esp), %%eax\n"
+        "addl $8, %%esp\n"
+        "jmp *%%eax\n"
+        ::: "memory");
+}
 
 namespace {
 
@@ -46,14 +67,35 @@ BasicShell::~BasicShell() {
         window_manager.close(win);
 }
 
+void BasicShell::kbd_event(IntEvent &ev) {
+    auto *self = static_cast<BasicShell *>(ev.req);
+    if (self) {
+        const unsigned cap = sizeof self->keybuf;
+        const unsigned n = ev.len < cap ? ev.len : cap;
+        for (unsigned i = 0; i < n; ++i) self->keybuf[i] = static_cast<char>(ev.data[i]);
+        self->keylen = n;
+        self->keypos = 0;
+    }
+    delete &ev;
+}
+
 char BasicShell::getch() {
     while (keypos >= keylen) {
-        const unsigned n = (sdm && win)
-            ? sdm->read(*win, keybuf, sizeof keybuf)
-            : 0;
-        if (n == 0) { asm volatile ("hlt"); continue; }
-        keylen = n;
+        if (!win) { asm volatile ("hlt"); continue; }
+
+        size_t self = 0;
+        asm volatile ("movl %%fs:8, %0" : "=r"(self));
+        auto *tcb = reinterpret_cast<TCB *>(self);
+        if (!tcb) { asm volatile ("hlt"); continue; }
+
+        keylen = 0;
         keypos = 0;
+
+        win->regist(tcb);
+        tcb->wait_handler = reinterpret_cast<size_t>(this);
+
+        Multi_Channel_executor.reg_int(0, tcb, (void *)&kbd_event_stub);
+        thread::rest();
     }
     return keybuf[keypos++];
 }

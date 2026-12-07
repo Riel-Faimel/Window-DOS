@@ -6,14 +6,6 @@
 #include <interface/svm/data.hpp>
 
 // !!!force: never in namespace svm, must in global
-/**
- * 一次执行的状态：值栈 + 寄存器。
- *
- * 所有可变的东西都在这里，所以 SysVM 本身没有状态，一个 VM 可以服务多个执行流。
- * 栈上每个元素、每个寄存器都是容许数据 Value；没有独立的引用表：Ref 的 value
- * 就是栈槽下标，它指向的变量必须就在栈上；Reg 的 value 是寄存器下标。
- * 输出结果描述符也放在 stack 槽里，由 reset() 随 sp=0 一起丢弃。
- */
 class SysVMThread {
 public:
     static constexpr unsigned stack_max = 64;

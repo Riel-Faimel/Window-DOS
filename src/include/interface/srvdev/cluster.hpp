@@ -2,10 +2,11 @@
 #define __include_interface_srvdev_cluster_hpp
 
 #include <global/type.hpp>
-#include <string>
+#include <String>
+#include "device.hpp"
 #include <HL/static_array>
 
-class Cluster {
+class Cluster : public DeviceControl {
 public:
     enum Attribute : u32 {
         attr_read_only = 0x01,
@@ -38,7 +39,8 @@ public:
     virtual EntryList list(unsigned) = 0;
 
     virtual void *mmap(unsigned, void *) = 0;
-    virtual unsigned cmd(unsigned, String, void *argv, unsigned argc) = 0;
+
+    void status() override {}
 };
 
 #endif

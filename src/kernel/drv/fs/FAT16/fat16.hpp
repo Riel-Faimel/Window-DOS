@@ -255,7 +255,8 @@ public:
     unsigned delet(String) override;
     void *mmap(unsigned, void *) override;
     EntryList list(unsigned) override;
-    unsigned cmd(unsigned, String, void *argv, unsigned argc) override;
+    unsigned control(unsigned, String, void *argv, unsigned argc) override;
+    void status() override;
 private:
     void set_filesystem_name(char *name);
     bool new_entry(u16 parent, const String &name, u32 attr, u16 *out_cluster);
