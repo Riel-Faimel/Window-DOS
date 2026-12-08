@@ -1,16 +1,15 @@
 #include "..\ATA/ATActl.hpp"
+#undef LocalDebug
+#include <global/macro.hpp>
 #include <interface/hardev/device.hpp>
 #include <interface/knlobj/knlobj.hpp>
 #include <interface/hardev/drvhead.hpp>
+#include <interface/hardev/pift.hpp>
 #include <HL/utility>
-#undef LocalDebug
-#include <global/macro.hpp>
 #include <port>
 #include <utility>
-#include <id/id.hpp> 
 #include <stdio>
-#include <interface/hardev/pift.hpp>
-#include <KrnlObjMgr/kom.hpp>
+#include <mdk/manager>
 
 namespace ATAdev {
 

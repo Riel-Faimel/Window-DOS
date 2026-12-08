@@ -1,6 +1,5 @@
 #include "com.hpp"
 #include <global/init.hpp>
-
 #include <port>
 
 namespace {

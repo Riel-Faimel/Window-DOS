@@ -59,15 +59,19 @@ void GraphicsConsole::draw_cursor() {
         for (unsigned b = 0; b < 8; ++b)
             row[cx * 8u + b] = Screen::Pixel{DisplayForeground};
     }
+    cursor_visible = true;
 }
 
 void GraphicsConsole::erase_cursor() {
+    if (!cursor_visible) return;
     draw_cell(cx, cy);
+    cursor_visible = false;
 }
 
 void GraphicsConsole::put(char ch) {
     grid[cy][cx] = ch;
-    draw_cell(cx, cy);
+    draw_cell(cx, cy);          // 该格被重画，光标随之消失
+    cursor_visible = false;
     ++cx;
     if (cx >= columns) {
         cx = 0;
@@ -76,12 +80,15 @@ void GraphicsConsole::put(char ch) {
 }
 
 void GraphicsConsole::newline() {
+    erase_cursor();
     cx = 0;
     ++cy;
     if (cy >= rows) scroll();
 }
 
 void GraphicsConsole::scroll() {
+    erase_cursor();
+
     for (unsigned y = 1; y < rows; ++y)
         for (unsigned x = 0; x < columns; ++x) grid[y - 1][x] = grid[y][x];
     for (unsigned x = 0; x < columns; ++x) grid[rows - 1][x] = ' ';
@@ -94,15 +101,18 @@ void GraphicsConsole::scroll() {
 }
 
 void GraphicsConsole::write(const char *buf, size_t len) {
-    if (!buf) return;
+    if (!buf || len == 0) return;
 
-    erase_cursor();
+    // 批量提交：一行里的多个 kout << 不再每次都 flush。
+    // 触发点：换行、以空格结尾（提示符/词边界）、单字符输出（交互回显）。
+    bool flush_now = false;
 
     for (size_t i = 0; i < len; ++i) {
         const char ch = buf[i];
-        if (ch == '\n') { newline(); continue; }
-        if (ch == '\r') { cx = 0; continue; }
+        if (ch == '\n') { newline(); flush_now = true; continue; }
+        if (ch == '\r') { erase_cursor(); cx = 0; continue; }
         if (ch == '\b') {
+            erase_cursor();
             if (cx > 0) {
                 --cx;
                 grid[cy][cx] = ' ';
@@ -113,6 +123,9 @@ void GraphicsConsole::write(const char *buf, size_t len) {
         put(ch);
     }
 
+    if (buf[len - 1] == ' ') flush_now = true;
+    if (len == 1 && buf[0] > ' ' && buf[0] <= '~') flush_now = true;
+
     draw_cursor();
-    scr.flush();
+    if (flush_now) scr.flush();
 }

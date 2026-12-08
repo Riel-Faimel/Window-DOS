@@ -5,7 +5,6 @@ namespace arch {
 
 X86Context::X86Context() {
     interrupt_distributor.reg_int(&_Sexit, 0x20);
-    interrupt_distributor.reg_int(&_Srest, 0x33);
 }
 
 void X86TCB::tcb_push(TCBField field, size_t value) {

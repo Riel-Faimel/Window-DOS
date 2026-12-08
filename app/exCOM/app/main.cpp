@@ -374,8 +374,6 @@ void execute(const char *line) {
 }
 
 int main(unsigned, char **) {
-    cout << "\n=== renew-DOS shell v2 (ring 3) ===\n";
-
     if (!kbd.open("kbd")) {
         cout << "[fatal] open(\"kbd\") failed\n";
         redos::exit();

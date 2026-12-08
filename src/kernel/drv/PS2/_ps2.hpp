@@ -7,9 +7,7 @@
 #include <thread>
 #include <port>
 #include <stdio>
-#include <id/id.hpp>
-#include <multiCE/Multi-Channel_exec.hpp>
-#include <SrvDevMgr/SDM.hpp>
+#include <mdk/manager>
 
 #define DATA 0x60
 #define CMD 0x64
@@ -101,7 +99,7 @@ public:
             for (unsigned i = 0; i < got; ++i) ev->data[i] = tmp[i];
             w->wait_handler = 0;
 
-            Multi_Channel_executor.cut(0, w, 1, ev);
+            thread::cut(w, 1, ev);
         }
     }
 

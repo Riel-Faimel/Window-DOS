@@ -22,10 +22,10 @@ struct X86TCB final : public TCB {
     void tcb_set_ip(size_t ip) override;
 };
 
-static_assert(sizeof(X86TCB) == 104);
+static_assert(sizeof(X86TCB) == 116);
 
 #pragma GCC diagnostic push
-static_assert(__builtin_offsetof(X86TCB, frame) == 28);
+static_assert(__builtin_offsetof(X86TCB, frame) == 40);
 #pragma GCC diagnostic pop
 
 } // namespace arch

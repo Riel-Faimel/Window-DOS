@@ -13,7 +13,10 @@ void screen_output::write(const char *buf, size_t len) {
 
 extern "C" {
     void kprint(char *string){
-        for (; string && *string; ++string) vgatextout.putc(*string);
+        if (!string) return;
+        size_t n = 0;
+        while (string[n]) ++n;
+        vgatextout.write(string, n);
     }
 
     void print_hex(unsigned short val, bool a){
@@ -34,7 +37,10 @@ extern "C" {
 void kprint(const char * str) { kprint(const_cast<char *>(str)); }
 
 void kprint(char *string, char end){
-    for (; string && *string && *string != end; ++string) vgatextout.putc(*string);
+    if (!string) return;
+    size_t n = 0;
+    while (string[n] && string[n] != end) ++n;
+    vgatextout.write(string, n);
 }
 
 void print_hex(unsigned char val, bool a) {

@@ -33,6 +33,12 @@ public:
     size_t wait_handler = 0;
     struct PCB *pcb = nullptr;
 
+    // thread::cut 的延迟投递：先由 handle_trap 保存上下文，
+    // 再在调度前对 cut_tid 执行真正的 scheduler::cut。
+    TCB *cut_tid = nullptr;
+    size_t cut_num = 0;
+    void *cut_argv = nullptr;
+
     TCB(const TCB &) = delete;
     TCB &operator=(const TCB &) = delete;
 
@@ -41,7 +47,7 @@ protected:
     ~TCB() = default;   // non-virtual: destruction goes through ArchContext
 };
 
-static_assert(sizeof(TCB) == 28);
+static_assert(sizeof(TCB) == 40);
 
 #pragma GCC diagnostic push
 static_assert(__builtin_offsetof(TCB, next) == 4);
@@ -50,6 +56,9 @@ static_assert(__builtin_offsetof(TCB, remain_size) == 14);
 static_assert(__builtin_offsetof(TCB, int_handler) == 16);
 static_assert(__builtin_offsetof(TCB, wait_handler) == 20);
 static_assert(__builtin_offsetof(TCB, pcb) == 24);
+static_assert(__builtin_offsetof(TCB, cut_tid) == 28);
+static_assert(__builtin_offsetof(TCB, cut_num) == 32);
+static_assert(__builtin_offsetof(TCB, cut_argv) == 36);
 #pragma GCC diagnostic pop
 
 #endif

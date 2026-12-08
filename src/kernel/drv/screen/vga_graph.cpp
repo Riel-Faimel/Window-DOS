@@ -6,9 +6,9 @@
 #include "screen_srv.hpp"
 #include <global/macro.hpp>
 #include <interface/hardev/drvhead.hpp>
-#include <drv/bus/PCI/pci.hpp>
 #include <port>
 #include <stdio>
+#include <drv/bus/PCI/pci.hpp>
 
 InsideModuleRecord PDevDrv head {
     ProgIFIndex::PCI_Display,

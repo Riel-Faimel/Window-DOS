@@ -1,11 +1,11 @@
 //#define LocalDebug
 #include "syscall.hpp"
-#include <TaskMgr/TM.hpp>
+#include "work.hpp"
+#include <interface/exec/PCB.hpp>
 #include <HL/list>
 #include <HL/queue>
-#include <interface/exec/PCB.hpp>
 #include <thread>
-#include "work.hpp"
+#include <mdk/manager>
 
 SYSCALL_ENTRY(renewDOSsyscall, 0x2f, renewDOS_entry, NativeEax)
 

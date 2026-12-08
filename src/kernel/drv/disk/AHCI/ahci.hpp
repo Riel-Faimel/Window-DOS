@@ -1,17 +1,17 @@
 #ifndef __kernel_drv_disk_AHCI_inner_hpp
 #define __kernel_drv_disk_AHCI_inner_hpp
 
-#include <port>
 #include "../ATA/ATActl.hpp"
 #include "ahci_def.hpp"
-#include <interface/knlobj/knlobj.hpp>
-#include <interface/hardev/drvhead.hpp>
-#include <drv/bus/PCI/pci.hpp>
-#include <mm/phy.hpp>
 #undef LocalDebug
 #include <global/macro.hpp>
-#include <KrnlObjMgr/kom.hpp>
+#include <interface/knlobj/knlobj.hpp>
+#include <interface/hardev/drvhead.hpp>
 #include <stdio>
+#include <bytes>
+#include <port>
+#include <mdk/manager>
+#include <drv/bus/PCI/pci.hpp>
 
 namespace ATAdev {
 

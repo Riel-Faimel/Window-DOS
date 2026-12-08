@@ -45,6 +45,20 @@ HotFunc [[noreturn]] void DefaultScheduler::handle_trap(unsigned code) {
         yield();
     } else if (code == 3 || code == 4) {
         rest();
+    } else if (code == 5) {
+        // thread::cut：_Scut 已经 keep_context 过，这里把当前线程停住，
+        // 再在已保存的帧上对 cut_tid 执行 scheduler::cut。
+        TCB *self = context_local;
+        rest();
+        if (self && self->cut_tid) {
+            TCB *target = self->cut_tid;
+            const size_t num = self->cut_num;
+            void *argv = self->cut_argv;
+            self->cut_tid = nullptr;
+            self->cut_num = 0;
+            self->cut_argv = nullptr;
+            cut(target, num, argv);
+        }
     }
 
     ScheduleDecision();

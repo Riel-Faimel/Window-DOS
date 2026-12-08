@@ -11,7 +11,7 @@
 #include <string>
 #include <utility>
 #include <stdio>
-#include <SrvDevMgr/dls.hpp>
+#include <mdk/manager>
 
 namespace {
 

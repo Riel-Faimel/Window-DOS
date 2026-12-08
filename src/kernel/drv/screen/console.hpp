@@ -22,6 +22,7 @@ private:
     char grid[rows][columns] = {};
     unsigned cx = 0;
     unsigned cy = 0;
+    bool cursor_visible = false;
 
     void draw_cell(unsigned x, unsigned y);
     void draw_cursor();

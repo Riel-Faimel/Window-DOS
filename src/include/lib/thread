@@ -11,7 +11,7 @@ void yield() noexcept;
 void wait(ThreadHandle *handle);
 void wake(ThreadHandle *handle);
 void join(ThreadHandle *handle);
-void cut(ThreadHandle *handle, size_t num, void *argv);
+void cut(TCB *tid, size_t num, void *argv);
 void reg_int(void (*handler)(size_t, void *));
 
 }

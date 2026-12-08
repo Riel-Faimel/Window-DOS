@@ -2,10 +2,9 @@
 #define __kernel_drv_ps2_ps2_hpp
 
 #include <global/type.hpp>
-#include <id/id.hpp>
-#include <HL/container>
 #include <interface/hardev/drvhead.hpp>
-#include <KrnlObjMgr/kom.hpp>
+#include <HL/container>
+#include <mdk/manager>
 
 class ps2 : public DeviceDriver {
     static ps2 *self;

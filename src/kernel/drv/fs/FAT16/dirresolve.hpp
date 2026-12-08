@@ -1,6 +1,7 @@
 #include <global/type.hpp>
 #include <HL/utility>
 #include <string>
+
 namespace {
 
 template<typename T>
