@@ -29,6 +29,8 @@ SATApi_AHCI = 0x01,
 NetworkController = 0x02,
 
 DisplayController = 0x03,
+DisplayVGA = 0x00,
+Displaypi_VGA = 0x00,
 
 MultiMediaController = 0x04,
 

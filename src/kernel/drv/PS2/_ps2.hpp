@@ -32,7 +32,6 @@ public:
     PS2_KB() = default;
 
     void regist(TCB *t) { worker = t; }
-    void push(u8 data) { buffer.push(data); }
     void input(u8 data);
 
     unsigned take(void *, unsigned, unsigned) override;
@@ -69,8 +68,6 @@ class KBStream : public IntStream {
 
 public:
     explicit KBStream(PS2_KB &kb_);
-
-    void dispatch(u8 scancode) { kb.push(scancode); dispatch(); }
 
     void regist(TCB *t) override {
         if (!t) return;

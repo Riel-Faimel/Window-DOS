@@ -12,15 +12,22 @@ void print_hex(unsigned char val, bool is_add_a_prefix = true);
 void print_hex(unsigned val, bool is_add_a_prefix = true);
 void print_char(char);
 
+/**
+ * 屏幕输出。kout 的后端始终是它：
+ * 没装图形控制台时写 VGA 文本，装了之后转发给 GraphicsConsole。
+ */
 class screen_output : public OBackend {
     VGA_text_mode VGA_screen;
+    OBackend *graphics = nullptr;
     friend void print_char(char);
     friend void kprint(char *);
     friend void kprint(char *, char);
 public:
-    void write(const char *buf, size_t len) override {
-        for (size_t i = 0; i < len; i++) VGA_screen._prt(buf[i]);
-    }
+    void set_graphics(OBackend *backend) { graphics = backend; }
+    bool graphics_active() const { return graphics != nullptr; }
+
+    void putc(char ch);
+    void write(const char *buf, size_t len) override;
 };
 extern screen_output vgatextout;
 

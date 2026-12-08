@@ -46,7 +46,14 @@ pds::DeviceInfo *PCI_space::construc(PCI_device_config &pcf, PCI_space *enumer) 
         default: {} break;
         }
     } break;
-    case DisplayController: {} break;
+    case DisplayController: {
+        re->cls = pds::DeviceInfo::ClassType::graph;
+        // 只有 VGA compatible（prog-if 0）才给专用 progid；
+        // XGA(0x01) / other(0x80) 保持 progif=0，不绑定驱动。
+        if (pcf.subclass_code == DisplayVGA && pcf.prog_interface == Displaypi_VGA) {
+            re->progif = ProgIFIndex::PCI_Display;
+        }
+    } break;
     case MultiMediaController: {} break;
     case MemoryController: {} break;
     case Bridge: { ; } break;

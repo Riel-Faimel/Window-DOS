@@ -47,9 +47,7 @@ HotFunc void *MemoryManager::alloc(mem::MemSpace space, size_t size, MemAttr att
             if (attr.want) {
                 image = reinterpret_cast<void *>(attr.want);
             } else if (attr.paged) {
-                // 分页空间里没有 want 时，不能拿物理页地址当虚拟地址用
-                // （会和链接基址 0x524 的映像/其他映射撞车）。给一个
-                // 独立的高位虚拟区，从 0x7FF00000 向下分配。
+                // when paging without want addr, alloc from 0x7FF00000
                 static u32 vaddr_hint = 0x7FF00000u;
                 vaddr_hint -= static_cast<u32>(static_cast<u64>(pages)) * 4096u;
                 image = reinterpret_cast<void *>(vaddr_hint);

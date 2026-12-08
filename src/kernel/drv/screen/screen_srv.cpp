@@ -1,25 +1,41 @@
 #include "screen_srv.hpp"
 #include <global/init.hpp>
 
-extern "C" {
-    void kprint(char *string){ vgatextout.VGA_screen.print(string);
-} 
+void screen_output::putc(char ch) {
+    if (graphics) { graphics->write(&ch, 1); return; }
+    VGA_screen._prt(ch);
+}
 
-void print_hex(unsigned short val, bool a){
-    const char *hex_digits = "0123456789ABCDEF";
-    char hex_str[7];
-    hex_str[0] = '0';
-    hex_str[1] = 'x';
-    hex_str[2] = hex_digits[(val >> 12) & 0x0F];
-    hex_str[3] = hex_digits[(val >> 8) & 0x0F];
-    hex_str[4] = hex_digits[(val >> 4) & 0x0F];
-    hex_str[5] = hex_digits[val & 0x0F];
-    hex_str[6] = '\0';
-    if(a)kprint(hex_str);
-    else kprint(hex_str+2);
-}}
+void screen_output::write(const char *buf, size_t len) {
+    if (graphics) { graphics->write(buf, len); return; }
+    for (size_t i = 0; i < len; ++i) VGA_screen._prt(buf[i]);
+}
+
+extern "C" {
+    void kprint(char *string){
+        for (; string && *string; ++string) vgatextout.putc(*string);
+    }
+
+    void print_hex(unsigned short val, bool a){
+        const char *hex_digits = "0123456789ABCDEF";
+        char hex_str[7];
+        hex_str[0] = '0';
+        hex_str[1] = 'x';
+        hex_str[2] = hex_digits[(val >> 12) & 0x0F];
+        hex_str[3] = hex_digits[(val >> 8) & 0x0F];
+        hex_str[4] = hex_digits[(val >> 4) & 0x0F];
+        hex_str[5] = hex_digits[val & 0x0F];
+        hex_str[6] = '\0';
+        if(a)kprint(hex_str);
+        else kprint(hex_str+2);
+    }
+}
+
 void kprint(const char * str) { kprint(const_cast<char *>(str)); }
-void kprint(char *string, char end){ vgatextout.VGA_screen.print(string, end); }
+
+void kprint(char *string, char end){
+    for (; string && *string && *string != end; ++string) vgatextout.putc(*string);
+}
 
 void print_hex(unsigned char val, bool a) {
     const char *hex_digits = "0123456789ABCDEF";
@@ -52,7 +68,7 @@ void print_hex(unsigned val, bool a){
 }
 
 void print_char(char ch){
-    vgatextout.VGA_screen._prt(ch);
+    vgatextout.putc(ch);
 }
 
 InitPriority(init_order::screen) screen_output vgatextout;

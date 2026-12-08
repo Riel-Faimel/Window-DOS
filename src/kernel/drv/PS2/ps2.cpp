@@ -7,17 +7,15 @@ void ps2_handler();
 unsigned ps2_saved_eax = 0;
 unsigned ps2_saved_eip = 0;
 unsigned ps2_saved_cs = 0;
-void ps2_kbd_dispatch_work(unsigned scancode) {
-    if (ps2_kbd_stream) ps2_kbd_stream->dispatch(static_cast<u8>(scancode));
+void ps2_kbd_dispatch_work() {
+    if (ps2_kbd_stream) ps2_kbd_stream->dispatch();
 }
 __attribute__((naked))
 void ps2_kbd_dispatch_stub() {
     asm volatile (
         "popl %%eax\n"          // argv
-        "popl %%ecx\n"          // num = scancode
-        "pushl %%ecx\n"
+        "popl %%ecx\n"          // num
         "call ps2_kbd_dispatch_work\n"
-        "addl $4, %%esp\n"
         "movl (%%esp), %%eax\n" // 旧 ip
         "addl $8, %%esp\n"
         "jmp *%%eax\n"
@@ -129,10 +127,9 @@ KBStream::KBStream(PS2_KB &kb_): kb{kb_}, slots{}, waiters{} {
 }
 
 void PS2_KB::input(u8 data) {
+    buffer.push(data);
     if (worker && worker->int_handler)
-        Multi_Channel_executor.cut(0, worker, data, nullptr);
-    else
-        buffer.push(data);
+        Multi_Channel_executor.cut(0, worker, 0, nullptr);
 }
 
 unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {

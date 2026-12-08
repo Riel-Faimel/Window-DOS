@@ -1,4 +1,7 @@
 #include "vga.hpp"
+#include "vga_hw.hpp"
+#include <global/new.hpp>
+#include <bytes>
 
 // 注意：属性字节 bit7 是 blink 位。0xF0 会把 bit7 置 1，真机 VGA（默认使能
 // 属性控制器的 blink）会让所有字符以约 1.9Hz 明灭，看起来像屏幕在反复清屏；
@@ -8,7 +11,6 @@
 #define NewlineWithCarriage true
 #define BackWithSpace true
 
-#include <bytes>
 
 #define LINE_SIZE 80
 #define LINE_NUM 25
@@ -119,5 +121,77 @@ void VGA_text_mode::back() volatile{
 void VGA_text_mode::pt(const char *str, unsigned offset){
     for(unsigned i = 0;str[i];i++){
         buffer[offset + i] = 0x1F00 | str[i];
+    }
+}
+
+VGA_graph_mode::VGA_graph_mode(): row{this} {
+    constexpr unsigned total = 640u * 480u;
+    frame = new Screen::Pixel[total];
+    if (!frame) return;
+
+    for (unsigned i = 0; i < total; ++i) frame[i] = Screen::Pixel{};
+    for (unsigned y = 0; y < 480; ++y) dirty[y] = true;
+}
+
+VGA_graph_mode::~VGA_graph_mode() {
+    delete[] frame;
+}
+
+Screen::Row &VGA_graph_mode::operator[](unsigned y) {
+    if (y >= 480) y = 479;
+    row.select(y);
+    return row;
+}
+
+Screen::Pixel &VGA_graph_mode::VGA_row::operator[](unsigned x) {
+    if (x >= 640) x = 639;
+    scr->dirty[y] = true;
+    return scr->frame[y * 640u + x];
+}
+
+void VGA_graph_mode::flush() {
+    if (!frame) return;
+
+    // 平面写：write mode 0、bit mask 全开，按 plane 逐行写。
+    vga::write_reg(vga::gc_port, 0x00, 0x00);
+    vga::write_reg(vga::gc_port, 0x01, 0x00);
+    vga::write_reg(vga::gc_port, 0x03, 0x00);
+    vga::write_reg(vga::gc_port, 0x05, 0x00);
+    vga::write_reg(vga::gc_port, 0x08, 0xFF);
+
+    u8 planes[4][vga::row_bytes];
+
+    for (unsigned y = 0; y < 480; ++y) {
+        if (!dirty[y]) continue;
+
+        for (unsigned p = 0; p < 4; ++p)
+            for (unsigned b = 0; b < vga::row_bytes; ++b) planes[p][b] = 0;
+
+        const Screen::Pixel *line = frame + y * 640u;
+        for (unsigned b = 0; b < vga::row_bytes; ++b) {
+            u8 p0 = 0, p1 = 0, p2 = 0, p3 = 0;
+            for (unsigned bit = 0; bit < 8; ++bit) {
+                const u32 color =
+                    static_cast<u32>(line[b * 8u + bit]) & 0x0Fu;
+                const u8 mask = static_cast<u8>(0x80u >> bit);
+                if (color & 1u) p0 |= mask;
+                if (color & 2u) p1 |= mask;
+                if (color & 4u) p2 |= mask;
+                if (color & 8u) p3 |= mask;
+            }
+            planes[0][b] = p0;
+            planes[1][b] = p1;
+            planes[2][b] = p2;
+            planes[3][b] = p3;
+        }
+
+        for (unsigned p = 0; p < 4; ++p) {
+            vga::write_reg(vga::seq_port, 0x02, static_cast<u8>(1u << p));
+            for (unsigned b = 0; b < vga::row_bytes; ++b) {
+                vga::fb()[y * vga::row_bytes + b] = planes[p][b];
+            }
+        }
+
+        dirty[y] = false;
     }
 }
