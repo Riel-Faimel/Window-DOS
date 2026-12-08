@@ -23,6 +23,8 @@ exec,
 wait,
 stream_read_int,
 stream_read_plain,
+alloc,
+free,
 
 };
 

@@ -1,4 +1,4 @@
-#include "re.hpp"
+#include "syscall.hpp"
 
 namespace redos {
 
@@ -97,6 +97,16 @@ int cluster_delete(const char *path) {
     const unsigned re = syscall(
         sys_cluster_delete, reinterpret_cast<unsigned>(path), 0, 0, 0, &err);
     return err ? -1 : static_cast<int>(re);
+}
+
+void *alloc(unsigned bytes) {
+    bool err = false;
+    const unsigned p = syscall(sys_alloc, bytes, 0, 0, 0, &err);
+    return err ? nullptr : reinterpret_cast<void *>(p);
+}
+
+void free(void *ptr) {
+    syscall(sys_free, reinterpret_cast<unsigned>(ptr));
 }
 
 int exec(const char *path, unsigned argc, const void *argv) {

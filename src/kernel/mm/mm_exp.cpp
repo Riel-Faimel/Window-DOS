@@ -113,13 +113,18 @@ HotFunc void *MemoryManager::alloc(mem::MemSpace space, size_t size, MemAttr att
     }
 }
 
-HotFunc void MemoryManager::dlloc(mem::MemSpace, void *ptr, size_t) {
-    if (!ptr) return;
+HotFunc bool MemoryManager::dlloc(mem::MemSpace space, void *ptr, size_t) {
+    if (!ptr) return false;
+
+    // 非空 space 只允许释放该空间的映射：用户态 syscall 不能借一个
+    // 猜测的地址释放别的进程（甚至内核）的分配。
+    auto *local = space.local();
 
     auto **link = &used_list;
     while (*link) {
         auto *record = *link;
-        if (record->image != ptr) {
+        if (record->image != ptr ||
+            (local && record->space.local() != local)) {
             link = &record->next_used;
             continue;
         }
@@ -135,6 +140,8 @@ HotFunc void MemoryManager::dlloc(mem::MemSpace, void *ptr, size_t) {
         record->used = false;
         record->next_free = free_list;
         free_list = record;
-        return;
+        return true;
     }
+
+    return false;
 }

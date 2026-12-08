@@ -1,5 +1,5 @@
-#ifndef __app_include_re_hpp
-#define __app_include_re_hpp
+#ifndef __app_include_syscall_hpp
+#define __app_include_syscall_hpp
 
 namespace redos {
 
@@ -21,6 +21,8 @@ enum syscall_id : unsigned {
     sys_wait,
     sys_stream_read_int,
     sys_stream_read_plain,
+    sys_alloc,
+    sys_free,
 };
 
 /** cluster_list 返回的记录：{ size, attr, name_len, name[] }，按 4 字节对齐。 */
@@ -70,6 +72,13 @@ int cluster_write(unsigned handle, const void *buf, unsigned byte_offset, unsign
 int cluster_list(unsigned handle, void *out, unsigned bytes);
 int cluster_create(const char *path, unsigned attr = 0);
 int cluster_delete(const char *path);
+
+/**
+ * 内存。alloc 按页映射到当前进程空间，返回页对齐地址；失败返回 nullptr。
+ * free 只接受本进程 alloc 返回的指针。
+ */
+void *alloc(unsigned bytes);
+void free(void *ptr);
 
 /** 进程。 */
 int exec(const char *path, unsigned argc = 0, const void *argv = nullptr);

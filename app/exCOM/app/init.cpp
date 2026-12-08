@@ -1,5 +1,5 @@
 #include "start.hpp"
-#include "re.hpp"
+#include "syscall.hpp"
 
 int main(unsigned, char **) {
     if (redos::exec("B:\\System\\COMMAND.COM") < 0) {

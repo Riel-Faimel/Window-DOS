@@ -1,5 +1,5 @@
 #include "pipe.hpp"
-#include "re.hpp"
+#include "syscall.hpp"
 
 namespace redos {
 

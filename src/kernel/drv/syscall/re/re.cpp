@@ -1,5 +1,6 @@
 //#define LocalDebug
 #include "syscall.hpp"
+#include <mm/mm.hpp>
 #include "work.hpp"
 #include <interface/exec/PCB.hpp>
 #include <HL/list>
@@ -36,6 +37,8 @@ RE_WORKER_STUB(cluster_create)
 RE_WORKER_STUB(cluster_delete)
 RE_WORKER_STUB(exec)
 RE_WORKER_STUB(wait)
+RE_WORKER_STUB(alloc)
+RE_WORKER_STUB(free)
 
 // read worker 同时跑两类投递：缺省 tag = 0 是 syscall 调用对象，
 // tag = 1 是 IntStream 投递过来的数据事件。
@@ -258,6 +261,32 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
             Multi_Channel_executor.reg_int(0, worker, (void *)&wait_stub);
         }
         auto *c = new WaitCall{
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
+    } break;
+    case syscall::re::alloc: {
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&alloc_stub);
+        }
+        auto *c = new AllocCall{
+            args.arg0,
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
+    } break;
+    case syscall::re::free: {
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&free_stub);
+        }
+        auto *c = new FreeCall{
+            reinterpret_cast<void *>(args.arg0),
             x86->frame.context.xax, x86->frame.xflag, caller
         };
         Multi_Channel_executor.cut(0, worker, 0, c);

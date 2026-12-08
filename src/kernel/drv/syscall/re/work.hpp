@@ -125,6 +125,20 @@ struct WaitCall {
     TCB *caller;
 };
 
+struct AllocCall {
+    size_t size;
+    size_t &ret;
+    size_t &flag;
+    TCB *caller;
+};
+
+struct FreeCall {
+    void *ptr;
+    size_t &ret;
+    size_t &flag;
+    TCB *caller;
+};
+
 }
 
 extern "C" void print_work(PrintCall &c) {
@@ -609,6 +623,67 @@ extern "C" void exec_work(ExecCall &c) {
         }
     } catch (...) {
         c.ret = 0;
+        c.flag |= 1u;
+    }
+
+    if (entered) imagememorymanager.back();
+
+    TCB *caller = c.caller;
+    delete &c;
+    Multi_Channel_executor.wake(0, caller);
+}
+
+extern "C" void alloc_work(AllocCall &c) {
+    bool entered = false;
+    if (c.caller->pcb) entered = imagememorymanager.enter(c.caller->pcb->ms);
+
+    try {
+        c.ret = 0;
+        if (!c.caller->pcb || !c.size) {
+            c.flag |= 1u;
+        } else {
+            mem::MemAttr attr{};
+            attr.ring = 3;
+            attr.read = 1;
+            attr.write = 1;
+            attr.paged = 1;
+
+            c.ret = reinterpret_cast<size_t>(
+                memorymanager.alloc(c.caller->pcb->ms, c.size, attr)
+            );
+            if (c.ret) c.flag &= ~1u;
+            else c.flag |= 1u;
+        }
+    } catch (...) {
+        c.ret = 0;
+        c.flag |= 1u;
+    }
+
+    if (entered) imagememorymanager.back();
+
+    TCB *caller = c.caller;
+    delete &c;
+    Multi_Channel_executor.wake(0, caller);
+}
+
+extern "C" void free_work(FreeCall &c) {
+    bool entered = false;
+    if (c.caller->pcb) entered = imagememorymanager.enter(c.caller->pcb->ms);
+
+    try {
+        c.ret = 0;
+        if (!c.caller->pcb) {
+            c.flag |= 1u;
+        } else if (!c.ptr) {
+            c.flag &= ~1u;
+        } else if (memorymanager.dlloc(c.caller->pcb->ms, c.ptr, 0)) {
+            c.flag &= ~1u;
+        } else {
+            c.ret = static_cast<size_t>(-1);
+            c.flag |= 1u;
+        }
+    } catch (...) {
+        c.ret = static_cast<size_t>(-1);
         c.flag |= 1u;
     }
 

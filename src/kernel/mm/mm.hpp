@@ -26,7 +26,7 @@ class MemoryManager {
 public:
     MemoryManager();
     void *alloc(mem::MemSpace, size_t, mem::MemAttr);
-    void dlloc(mem::MemSpace, void *, size_t);
+    bool dlloc(mem::MemSpace, void *, size_t);
 };
 
 extern MemoryManager memorymanager;
