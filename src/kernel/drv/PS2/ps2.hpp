@@ -7,16 +7,13 @@
 #include <interface/hardev/drvhead.hpp>
 #include <KrnlObjMgr/kom.hpp>
 
-class KBStream;
-
 class ps2 : public DeviceDriver {
     static ps2 *self;
     KernelObjectManager::ObjID kid;
     KernelObjectManager::ObjID mid;
-    KBStream *kbd = nullptr;
+    SerialPort *kb = nullptr;
+    SerialPort *ms = nullptr;
 public:
-    rtl::CyBack<u8, 1024> buffer;
-    rtl::CyBack<u8, 1024> mouse_buffer;
     ps2();
     static void ps2_handler_c() __asm__ ("ps2_handler_c");
 

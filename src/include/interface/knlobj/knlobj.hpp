@@ -65,4 +65,10 @@ public:
     ~FramePort() override;
 };
 
+class IntPort : public KernelObj {
+public:
+    virtual void regist() = 0;
+    virtual void cancel() = 0;
+};
+
 #endif

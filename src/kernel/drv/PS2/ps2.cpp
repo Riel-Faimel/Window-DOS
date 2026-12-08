@@ -1,13 +1,29 @@
 #pragma GCC optimize("Os")
-#include <global/macro.hpp>
 #include "_ps2.hpp"
-#include <SrvDevMgr/SDM.hpp>
-extern "C" void ps2_handler();
 
 extern "C" {
-    unsigned ps2_saved_eax = 0;
-    unsigned ps2_saved_eip = 0;
-    unsigned ps2_saved_cs = 0;
+
+void ps2_handler();
+unsigned ps2_saved_eax = 0;
+unsigned ps2_saved_eip = 0;
+unsigned ps2_saved_cs = 0;
+void ps2_kbd_dispatch_work(unsigned scancode) {
+    if (ps2_kbd_stream) ps2_kbd_stream->dispatch(static_cast<u8>(scancode));
+}
+__attribute__((naked))
+void ps2_kbd_dispatch_stub() {
+    asm volatile (
+        "popl %%eax\n"          // argv
+        "popl %%ecx\n"          // num = scancode
+        "pushl %%ecx\n"
+        "call ps2_kbd_dispatch_work\n"
+        "addl $4, %%esp\n"
+        "movl (%%esp), %%eax\n" // 旧 ip
+        "addl $8, %%esp\n"
+        "jmp *%%eax\n"
+        ::: "memory");
+}
+
 }
 
 bool init(){
@@ -60,16 +76,19 @@ InsideModuleRecord PDevDrv head {
     [] (pds::DeviceInfo *) -> DeviceDriver *{ return new ps2; }
 };
 
+InsideModuleRecord KrnlObj conv { [] () -> Converter *{ return new PS2KBConv; } };
+
 ps2 *ps2::self = nullptr;
 
 ps2::ps2() {
     self = this;
     interrupt_distributor.reg_irq(&ps2_handler, IRQ::keyboard);
     if(init())return;
-    else kout << "[WARNING] ps2 Failed\n";
+    LocalDebugInfo(else kout << "[PS2] Init Failed\n";)
 }
 
 void ps2::ps2_handler_c(){
+    if (!self) return;
     u8 status = inb(CMD);
     u8 data = inb(DATA);
     LocalDebugInfo(
@@ -78,32 +97,42 @@ void ps2::ps2_handler_c(){
              << " eax=" << (int)ps2_saved_eax << "]";
     )
     if (status & 0x20) {
-        self->mouse_buffer.push(data);
+        if (self->ms) static_cast<PS2_MS *>(self->ms)->input(data);
     } else {
-        self->buffer.push(data);
-        if (self->kbd) self->kbd->dispatch();
+        if (self->kb) static_cast<PS2_KB *>(self->kb)->input(data);
     }
 }
 
 void ps2::work() {
-    auto kb = new PS2_KB{*this};
-    kid = krnlobjmgr.append(kb);
-    mid = krnlobjmgr.append(new PS2_MS{*this});
-
-    // 键盘不直接对外，而是产出一个流服务对象挂到 SDM，使用者按名字取。
-    if (sdm) {
-        kbd = new KBStream{*kb};
-        sdm->regist(kbd, String("kbd"));
-    }
+    auto *kbd = new PS2_KB;
+    auto *mse = new PS2_MS;
+    kb = kbd;
+    ms = mse;
+    kid = krnlobjmgr.append(kbd);
+    mid = krnlobjmgr.append(mse);
 }
 
 void ps2::off() {
     // delete obj
-    kbd = nullptr;
-    buffer.clear();
-    mouse_buffer.clear();
+    kb = nullptr;
+    ms = nullptr;
     krnlobjmgr.delet_(kid);
     krnlobjmgr.delet_(mid);
+}
+
+KBStream::KBStream(PS2_KB &kb_): kb{kb_}, slots{}, waiters{} {
+    worker = Multi_Channel_executor.run(ps2_kbd_loop, 0, nullptr, {}, 1, 0);
+    if (!worker) return;
+    ps2_kbd_stream = this;
+    Multi_Channel_executor.reg_int(0, worker, (void *)&ps2_kbd_dispatch_stub);
+    kb.regist(worker);
+}
+
+void PS2_KB::input(u8 data) {
+    if (worker && worker->int_handler)
+        Multi_Channel_executor.cut(0, worker, data, nullptr);
+    else
+        buffer.push(data);
 }
 
 unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
@@ -112,22 +141,22 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
     auto out = static_cast<char *>(buf);
     unsigned count = 0;
 
-    while (count < num && !drv.buffer.empty()) {
-        u8 data = drv.buffer.front();
+    while (count < num && !buffer.empty()) {
+        u8 data = buffer.front();
 
         if (skip) {
-            (void)drv.buffer.pop();
+            (void)buffer.pop();
             skip--;
             continue;
         }
         if (data == 0xE1) {
-            (void)drv.buffer.pop();
+            (void)buffer.pop();
             skip = 5;
             extended = false;
             continue;
         }
         if (data == 0xE0) {
-            (void)drv.buffer.pop();
+            (void)buffer.pop();
             extended = true;
             continue;
         }
@@ -138,12 +167,12 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
         if (extended) {
             switch (code) {
             case 0x1D:
-                (void)drv.buffer.pop();
+                (void)buffer.pop();
                 extended = false;
                 ctrl = !released;
                 continue;
             case 0x38:
-                (void)drv.buffer.pop();
+                (void)buffer.pop();
                 extended = false;
                 alt = !released;
                 continue;
@@ -151,21 +180,21 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
                 break;
             }
             if (released) {
-                (void)drv.buffer.pop();
+                (void)buffer.pop();
                 extended = false;
                 continue;
             }
 
             const ps2_seq &seq = ps2_ext_seq[code];
             if (!seq.data || seq.len == 0) {
-                (void)drv.buffer.pop();
+                (void)buffer.pop();
                 extended = false;
                 continue;
             }
             if (count + seq.len > num)
                 break;
 
-            (void)drv.buffer.pop();
+            (void)buffer.pop();
             extended = false;
             for (unsigned i = 0; i < seq.len; i++)
                 out[count++] = seq.data[i];
@@ -174,23 +203,23 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
 
         switch (code) {
         case 0x2A:
-            (void)drv.buffer.pop();
+            (void)buffer.pop();
             left_shift = !released;
             continue;
         case 0x36:
-            (void)drv.buffer.pop();
+            (void)buffer.pop();
             right_shift = !released;
             continue;
         case 0x1D:
-            (void)drv.buffer.pop();
+            (void)buffer.pop();
             ctrl = !released;
             continue;
         case 0x38:
-            (void)drv.buffer.pop();
+            (void)buffer.pop();
             alt = !released;
             continue;
         case 0x3A:
-            (void)drv.buffer.pop();
+            (void)buffer.pop();
             if (!released) caps = !caps;
             continue;
         default:
@@ -198,7 +227,7 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
         }
 
         if (released) {
-            (void)drv.buffer.pop();
+            (void)buffer.pop();
             continue;
         }
 
@@ -206,7 +235,7 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
         char ch = shift ? shift_code2ascii[code] : 0;
         if (!ch) ch = code2ascii[code];
         if (!ch) {
-            (void)drv.buffer.pop();
+            (void)buffer.pop();
             continue;
         }
 
@@ -219,14 +248,14 @@ unsigned PS2_KB::take(void *buf, unsigned, unsigned num) {
             else if (ch >= 'A' && ch <= 'Z') ch = ch - 'A' + 1;
         }
         if (alt) {
-            (void)drv.buffer.pop();
+            (void)buffer.pop();
             continue;
         }
 
         if (count + 1 > num)
             break;
 
-        (void)drv.buffer.pop();
+        (void)buffer.pop();
         out[count++] = ch;
     }
     return count;

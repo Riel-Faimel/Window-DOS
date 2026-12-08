@@ -1,19 +1,26 @@
 #include "ps2.hpp"
-#include <port>
-#include <stdio>
+#include "ps2_c.h"
 #include <global/macro.hpp>
-#include <id/id.hpp>
 #include <interface/hardev/drvhead.hpp>
 #include <interface/knlobj/knlobj.hpp>
 #include <interface/srvdev/stream.hpp>
+#include <thread>
+#include <port>
+#include <stdio>
+#include <id/id.hpp>
 #include <multiCE/Multi-Channel_exec.hpp>
-#include "ps2_c.h"
+#include <SrvDevMgr/SDM.hpp>
 
 #define DATA 0x60
 #define CMD 0x64
 
+namespace {
+
+class KBStream;
+
 class PS2_KB : public SerialPort {
-    ps2 &drv;
+    rtl::CyBack<u8, 1024> buffer;
+    TCB *worker = nullptr;
     bool left_shift = false;
     bool right_shift = false;
     bool ctrl = false;
@@ -22,55 +29,55 @@ class PS2_KB : public SerialPort {
     bool extended = false;
     u8 skip = 0;
 public:
-    PS2_KB(ps2 &drv_): drv{drv_} {}
+    PS2_KB() = default;
+
+    void regist(TCB *t) { worker = t; }
+    void push(u8 data) { buffer.push(data); }
+    void input(u8 data);
 
     unsigned take(void *, unsigned, unsigned) override;
     unsigned give(void *, unsigned, unsigned) override { return 0; }
 };
 
 class PS2_MS : public SerialPort {
-    ps2 &drv;
+    rtl::CyBack<u8, 1024> buffer;
 public:
-    PS2_MS(ps2 &drv_): drv{drv_} {}
+    PS2_MS() = default;
+
+    void input(u8 data) { buffer.push(data); }
 
     unsigned take(void *buf, unsigned, unsigned num) override {
         if (!buf) return 0;
         auto out = static_cast<u8 *>(buf);
         unsigned count = 0;
-        while (count < num && !drv.mouse_buffer.empty())
-            out[count++] = drv.mouse_buffer.pop();
+        while (count < num && !buffer.empty())
+            out[count++] = buffer.pop();
         return count;
     }
     unsigned give(void *, unsigned, unsigned) override { return 0; }
 };
 
-/**
- * 键盘的流服务对象：只引用 PS2_KB。
- *
- * 句柄只分配打开者编号（下标 + 1）；数据不走缓冲队列，由 dispatch() 在
- * 事件上下文里解码后，通过 IntEvent 直接投递给登记的等待者。
- */
 class KBStream : public IntStream {
     struct Slot {
         bool used = false;
     };
 
     PS2_KB &kb;
+    TCB *worker = nullptr;
     rtl::array<Slot> slots;
     rtl::list<TCB *> waiters;
 
 public:
-    explicit KBStream(PS2_KB &kb_): kb{kb_}, slots{}, waiters{} {}
+    explicit KBStream(PS2_KB &kb_);
 
-    // 等待数据的线程：数据到达时由流负责分发唤醒
+    void dispatch(u8 scancode) { kb.push(scancode); dispatch(); }
+
     void regist(TCB *t) override {
         if (!t) return;
 
         bool known = false;
         for (auto *w : waiters) if (w == t) { known = true; break; }
         if (!known) waiters.append(t);
-
-        // 接到注册就看一次：有数据立刻投递（刚注册的线程也可能被这次 dispatch 切到）
         dispatch();
     }
 
@@ -79,11 +86,10 @@ public:
         waiters.remove(t);
     }
 
-    // 数据到达：解码一批，把数据 cut 给睡着的读 worker
-    void dispatch() {
+    void dispatch() override {
         bool armed = false;
         for (auto *w : waiters) if (w && w->wait_handler) { armed = true; break; }
-        if (!armed) return;     // 没人等，字节留在驱动缓冲里
+        if (!armed) return;
 
         u8 tmp[8];
         const unsigned got = kb.take(tmp, 0, sizeof tmp);
@@ -124,3 +130,22 @@ public:
     void status() override {}
 };
 
+class PS2KBConv : public Converter {
+public:
+    MatchDegree touch(KernelObj *obj) override {
+        auto ob_p = dynamic_cast<PS2_KB *>(obj);
+        if (ob_p) { return MatchDegree::MatchWell; }
+        else { return MatchDegree::Unknow; }
+    }
+    void conv(KernelObj *obj) override {
+        auto kb = dynamic_cast<PS2_KB *>(obj);
+        if (kb) { sdm->regist(new KBStream{*kb}, String("kbd")); }
+    }
+};
+
+KBStream *ps2_kbd_stream = nullptr;
+void ps2_kbd_loop(size_t, void *) {
+    while (1) thread::rest();
+}
+
+} // namespace 
