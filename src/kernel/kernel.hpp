@@ -14,9 +14,10 @@ extern "C" {
 #include <mm/mm.hpp>
 #include <mm/krnlheap.hpp>
 #include <PDS/pds.hpp>
+#include <KrnlObjMgr/kom.hpp>
 #include <SrvDevMgr/dls.hpp>
 #include <SrvDevMgr/SDM.hpp>
-#include <KrnlObjMgr/kom.hpp>
+#include <SrvDevMgr/SM.hpp>
 #include <TaskMgr/TM.hpp>
 #include <drv/kmod.hpp>
 #include <svm/svm.hpp>

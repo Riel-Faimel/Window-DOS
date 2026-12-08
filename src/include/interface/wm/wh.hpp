@@ -56,5 +56,16 @@ public:
 class ThreadHandle : public WinHandle {
 };
 
+class ScreenHandle : public WinHandle {
+    friend class ScreenManager;
+
+    unsigned scr_id = 0;
+    explicit ScreenHandle(unsigned id): scr_id{id} {}
+
+public:
+    ~ScreenHandle() override;
+    void flush();
+};
+
 
 #endif

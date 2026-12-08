@@ -57,6 +57,7 @@ public:
     unsigned width() const override { return 640; }
     unsigned height() const override { return 480; }
     void flush() override;
+    void wait() override;
 
     bool valid() const { return frame != nullptr; }
 };

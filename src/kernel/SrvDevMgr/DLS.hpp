@@ -6,13 +6,12 @@
  * it is manage and give call to cluster service device
  */
 
-#include "DLS_.hpp"
 #include <global/type.hpp>
 #include <interface/srvdev/cluster.hpp>
 #include <interface/wm/wh.hpp>
-#include <PDS/pds.hpp>
-#include <string>
 #include <HL/container>
+#include <string>
+#include <PDS/pds.hpp>
 
 class DLS {
     struct DriveInfo{
@@ -75,7 +74,7 @@ class DLS {
     void clear_lists();
 
 public:
-    DLS();
+    DLS() noexcept = default;
     /**
      * regist an FS mode
      * called by FS mode in initial function
@@ -117,5 +116,7 @@ private:
     Cluster *search_disk(unsigned);
     rtl::pair<CDMHandle *, unsigned> start_disk(String);
 };
+
+extern DLS driverletterspace;
 
 #endif

@@ -45,6 +45,15 @@ struct StreamReadCall {
     TCB *caller;
 };
 
+struct StreamReadPlainCall {
+    SDMHandle *win;
+    void *buf;
+    unsigned n;
+    size_t &ret;
+    size_t &flag;
+    TCB *caller;
+};
+
 struct ClusterOpenCall {
     const char *path;
     size_t &ret;
@@ -139,6 +148,46 @@ struct FreeCall {
     TCB *caller;
 };
 
+struct ScreenOpenCall {
+    const char *name;
+    size_t &ret;
+    size_t &flag;
+    TCB *caller;
+};
+
+struct ScreenInfoCall {
+    ScreenHandle *win;
+    size_t &ret;
+    size_t &flag;
+    TCB *caller;
+};
+
+struct ScreenFlushCall {
+    ScreenHandle *win;
+    const u8 *pixels;
+    unsigned x;
+    unsigned y;
+    unsigned w;
+    unsigned h;
+    size_t &ret;
+    size_t &flag;
+    TCB *caller;
+};
+
+struct ScreenWaitCall {
+    ScreenHandle *win;
+    size_t &ret;
+    size_t &flag;
+    TCB *caller;
+};
+
+struct ScreenCloseCall {
+    ScreenHandle *win;
+    size_t &ret;
+    size_t &flag;
+    TCB *caller;
+};
+
 }
 
 extern "C" void print_work(PrintCall &c) {
@@ -194,7 +243,7 @@ extern "C" void stream_open_work(StreamOpenCall &c) {
 
     try {
         c.ret = 0;
-        if (!sdm || !c.name) {
+        if (!c.name) {
             c.flag |= 1u;
         } else {
             auto *win = window_manager.sdm_open(String{c.name});
@@ -268,7 +317,7 @@ extern "C" void stream_read_work(StreamReadCall &c) {
         if (!c.win || !c.buf) {
             c.flag |= 1u;
         } else {
-            c.ret = sdm->read(*c.win, c.buf, c.n);
+            c.ret = sdm.read(*c.win, c.buf, c.n);
             c.flag &= ~1u;
         }
     } catch (...) {
@@ -288,6 +337,41 @@ extern "C" void stream_read_work(StreamReadCall &c) {
     TCB *caller = c.caller;
     delete &c;
 
+    Multi_Channel_executor.wake(0, caller);
+}
+
+extern "C" void stream_read_plain_work(StreamReadPlainCall &c) {
+    bool entered = false;
+    if (c.caller->pcb) entered = imagememorymanager.enter(c.caller->pcb->ms);
+
+    try {
+        c.ret = 0;
+        if (!c.win || !c.buf) {
+            c.flag |= 1u;
+        } else if (read_leftover_n > 0) {
+            unsigned n = c.n < read_leftover_n ? c.n : read_leftover_n;
+            auto *out = static_cast<char *>(c.buf);
+            for (unsigned i = 0; i < n; ++i) out[i] = static_cast<char>(read_leftover[i]);
+            for (unsigned i = n; i < read_leftover_n; ++i)
+                read_leftover[i - n] = read_leftover[i];
+            read_leftover_n -= n;
+
+            c.ret = n;
+            c.flag &= ~1u;
+        } else {
+            // 不 regist、不等待：没有数据就返回 0。
+            c.ret = sdm.read(*c.win, c.buf, c.n);
+            c.flag &= ~1u;
+        }
+    } catch (...) {
+        c.ret = 0;
+        c.flag |= 1u;
+    }
+
+    if (entered) imagememorymanager.back();
+
+    TCB *caller = c.caller;
+    delete &c;
     Multi_Channel_executor.wake(0, caller);
 }
 
@@ -347,7 +431,7 @@ extern "C" void cluster_open_work(ClusterOpenCall &c) {
 
     try {
         c.ret = 0;
-        if (!driverletterspace || !c.path) {
+        if (!c.path) {
             c.flag |= 1u;
         } else {
             auto *win = window_manager.cdm_open(String{c.path});
@@ -376,10 +460,10 @@ extern "C" void cluster_read_work(ClusterReadCall &c) {
 
     try {
         c.ret = 0;
-        if (!c.win || !c.buf || !driverletterspace) {
+        if (!c.win || !c.buf) {
             c.flag |= 1u;
         } else {
-            const unsigned got = driverletterspace->read(c.buf, c.win, c.n, c.off);
+            const unsigned got = driverletterspace.read(c.buf, c.win, c.n, c.off);
             if (got == static_cast<unsigned>(-1)) {
                 c.flag |= 1u;
             } else {
@@ -453,10 +537,10 @@ extern "C" void cluster_write_work(ClusterWriteCall &c) {
 
     try {
         c.ret = 0;
-        if (!c.win || !c.buf || !driverletterspace) {
+        if (!c.win || !c.buf) {
             c.flag |= 1u;
         } else {
-            const unsigned put = driverletterspace->write(c.buf, c.win, c.n, c.off);
+            const unsigned put = driverletterspace.write(c.buf, c.win, c.n, c.off);
             if (put == static_cast<unsigned>(-1)) {
                 c.flag |= 1u;
             } else {
@@ -482,10 +566,10 @@ extern "C" void cluster_list_work(ClusterListCall &c) {
 
     try {
         c.ret = 0;
-        if (!c.win || !c.out || !c.bytes || !driverletterspace) {
+        if (!c.win || !c.out || !c.bytes) {
             c.flag |= 1u;
         } else {
-            const auto *items = driverletterspace->list(c.win);
+            const auto *items = driverletterspace.list(c.win);
             if (!items) {
                 c.flag |= 1u;
             } else {
@@ -528,7 +612,7 @@ extern "C" void cluster_create_work(ClusterCreateCall &c) {
 
     try {
         c.ret = 0;
-        if (!driverletterspace || !c.path) {
+        if (!c.path) {
             c.flag |= 1u;
         } else {
             String full{c.path};
@@ -544,7 +628,7 @@ extern "C" void cluster_create_work(ClusterCreateCall &c) {
                 if (!win) {
                     c.flag |= 1u;
                 } else {
-                    const unsigned re = driverletterspace->create(win, part[1], c.attr);
+                    const unsigned re = driverletterspace.create(win, part[1], c.attr);
                     window_manager.close(win);
                     c.ret = re;
                     if (re != 0) c.flag |= 1u;
@@ -570,7 +654,7 @@ extern "C" void cluster_delete_work(ClusterDeleteCall &c) {
 
     try {
         c.ret = 0;
-        if (!driverletterspace || !c.path) {
+        if (!c.path) {
             c.flag |= 1u;
         } else {
             String full{c.path};
@@ -586,7 +670,7 @@ extern "C" void cluster_delete_work(ClusterDeleteCall &c) {
                 if (!win) {
                     c.flag |= 1u;
                 } else {
-                    const unsigned re = driverletterspace->del(win, part[1]);
+                    const unsigned re = driverletterspace.del(win, part[1]);
                     window_manager.close(win);
                     c.ret = re;
                     if (re != 0) c.flag |= 1u;
@@ -688,6 +772,125 @@ extern "C" void free_work(FreeCall &c) {
     }
 
     if (entered) imagememorymanager.back();
+
+    TCB *caller = c.caller;
+    delete &c;
+    Multi_Channel_executor.wake(0, caller);
+}
+
+extern "C" void screen_open_work(ScreenOpenCall &c) {
+    bool entered = false;
+    if (c.caller->pcb) entered = imagememorymanager.enter(c.caller->pcb->ms);
+
+    try {
+        c.ret = 0;
+        if (!c.caller->pcb || !entered || !c.name) {
+            c.flag |= 1u;
+        } else {
+            String name{c.name};
+            auto *handle = screenmanager.open(name);
+            if (handle) {
+                c.ret = reinterpret_cast<size_t>(handle);
+                c.flag &= ~1u;
+            } else {
+                c.flag |= 1u;
+            }
+        }
+    } catch (...) {
+        c.ret = 0;
+        c.flag |= 1u;
+    }
+
+    if (entered) imagememorymanager.back();
+
+    TCB *caller = c.caller;
+    delete &c;
+    Multi_Channel_executor.wake(0, caller);
+}
+
+extern "C" void screen_info_work(ScreenInfoCall &c) {
+    try {
+        c.ret = 0;
+        if (!screenmanager.owns(c.win)) {
+            c.flag |= 1u;
+        } else {
+            unsigned width = 0;
+            unsigned height = 0;
+            if (screenmanager.info(*c.win, width, height)) {
+                c.ret = (static_cast<size_t>(width) << 16) | height;
+                c.flag &= ~1u;
+            } else {
+                c.flag |= 1u;
+            }
+        }
+    } catch (...) {
+        c.ret = 0;
+        c.flag |= 1u;
+    }
+
+    TCB *caller = c.caller;
+    delete &c;
+    Multi_Channel_executor.wake(0, caller);
+}
+
+extern "C" void screen_flush_work(ScreenFlushCall &c) {
+    bool entered = false;
+    if (c.caller->pcb) entered = imagememorymanager.enter(c.caller->pcb->ms);
+
+    try {
+        c.ret = 0;
+        if (!c.caller->pcb || !entered || !c.pixels || !screenmanager.owns(c.win)) {
+            c.flag |= 1u;
+        } else if (screenmanager.present(
+                       *c.win, c.pixels, c.x, c.y, c.w, c.h)) {
+            c.flag &= ~1u;
+        } else {
+            c.flag |= 1u;
+        }
+    } catch (...) {
+        c.ret = 0;
+        c.flag |= 1u;
+    }
+
+    if (entered) imagememorymanager.back();
+
+    TCB *caller = c.caller;
+    delete &c;
+    Multi_Channel_executor.wake(0, caller);
+}
+
+extern "C" void screen_wait_work(ScreenWaitCall &c) {
+    try {
+        c.ret = 0;
+        if (!screenmanager.owns(c.win)) {
+            c.flag |= 1u;
+        } else {
+            screenmanager.wait(*c.win);
+            c.flag &= ~1u;
+        }
+    } catch (...) {
+        c.ret = 0;
+        c.flag |= 1u;
+    }
+
+    TCB *caller = c.caller;
+    delete &c;
+    Multi_Channel_executor.wake(0, caller);
+}
+
+extern "C" void screen_close_work(ScreenCloseCall &c) {
+    try {
+        c.ret = 0;
+        if (!screenmanager.owns(c.win)) {
+            c.flag |= 1u;
+        } else {
+            window_manager.close(c.win);
+            c.flag &= ~1u;
+        }
+    } catch (...) {
+        c.ret = 0;
+        c.flag |= 1u;
+    }
 
     TCB *caller = c.caller;
     delete &c;

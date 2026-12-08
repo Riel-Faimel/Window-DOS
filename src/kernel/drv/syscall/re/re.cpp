@@ -1,6 +1,7 @@
 //#define LocalDebug
 #include "syscall.hpp"
 #include <mm/mm.hpp>
+#include <SrvDevMgr/SM.hpp>
 #include "work.hpp"
 #include <interface/exec/PCB.hpp>
 #include <HL/list>
@@ -39,6 +40,12 @@ RE_WORKER_STUB(exec)
 RE_WORKER_STUB(wait)
 RE_WORKER_STUB(alloc)
 RE_WORKER_STUB(free)
+RE_WORKER_STUB(stream_read_plain)
+RE_WORKER_STUB(screen_open)
+RE_WORKER_STUB(screen_info)
+RE_WORKER_STUB(screen_flush)
+RE_WORKER_STUB(screen_wait)
+RE_WORKER_STUB(screen_close)
 
 // read worker 同时跑两类投递：缺省 tag = 0 是 syscall 调用对象，
 // tag = 1 是 IntStream 投递过来的数据事件。
@@ -291,11 +298,93 @@ void renewDOSsyscall::handle(SyscallArgs &args) {
         };
         Multi_Channel_executor.cut(0, worker, 0, c);
     } break;
+    case syscall::re::stream_read_plain: {
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&stream_read_plain_stub);
+        }
+        auto *c = new StreamReadPlainCall{
+            reinterpret_cast<SDMHandle *>(args.arg0),
+            reinterpret_cast<void *>(args.arg1),
+            static_cast<unsigned>(args.arg2),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
+    } break;
+    case syscall::re::screen_open: {
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&screen_open_stub);
+        }
+        auto *c = new ScreenOpenCall{
+            reinterpret_cast<const char *>(args.arg0),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
+    } break;
+    case syscall::re::screen_info: {
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&screen_info_stub);
+        }
+        auto *c = new ScreenInfoCall{
+            reinterpret_cast<ScreenHandle *>(args.arg0),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
+    } break;
+    case syscall::re::screen_flush: {
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&screen_flush_stub);
+        }
+        const unsigned xy = static_cast<unsigned>(args.arg2);
+        const unsigned wh = static_cast<unsigned>(args.arg3);
+        auto *c = new ScreenFlushCall{
+            reinterpret_cast<ScreenHandle *>(args.arg0),
+            reinterpret_cast<const u8 *>(args.arg1),
+            xy >> 16, xy & 0xFFFFu,
+            wh >> 16, wh & 0xFFFFu,
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
+    } break;
+    case syscall::re::screen_wait: {
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&screen_wait_stub);
+        }
+        auto *c = new ScreenWaitCall{
+            reinterpret_cast<ScreenHandle *>(args.arg0),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
+    } break;
+    case syscall::re::screen_close: {
+        static TCB *worker = nullptr;
+        if (!worker) {
+            worker = Multi_Channel_executor.run(loop, 0, nullptr, {}, 1, 0);
+            if (!worker) return;
+            Multi_Channel_executor.reg_int(0, worker, (void *)&screen_close_stub);
+        }
+        auto *c = new ScreenCloseCall{
+            reinterpret_cast<ScreenHandle *>(args.arg0),
+            x86->frame.context.xax, x86->frame.xflag, caller
+        };
+        Multi_Channel_executor.cut(0, worker, 0, c);
+    } break;
     case syscall::re::stream_read_int: {
         // 中断流的读：入口占位，暂不实现。
-    } break;
-    case syscall::re::stream_read_plain: {
-        // 普通流的读：入口占位，暂不实现。
     } break;
     default: {
         return;

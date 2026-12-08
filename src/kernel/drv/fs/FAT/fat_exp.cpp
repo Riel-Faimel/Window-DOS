@@ -492,5 +492,5 @@ Converter::MatchDegree FAT16conv::touch(KernelObj *obj) {
 }
 
 void FAT16conv::conv(KernelObj *) {
-    driverletterspace->regist(fatfs);
+    driverletterspace.regist(fatfs);
 }

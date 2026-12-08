@@ -195,3 +195,10 @@ void VGA_graph_mode::flush() {
         dirty[y] = false;
     }
 }
+
+void VGA_graph_mode::wait() {
+    // bit3 = vertical retrace；先等当前场结束，再等下一场开始。
+    // 加自旋上限，避免某些环境里状态位不翻转时把 worker 永久卡住。
+    for (unsigned i = 0; i < 1000000u && (inb(vga::ac_status) & 0x08); ++i) {}
+    for (unsigned i = 0; i < 1000000u && !(inb(vga::ac_status) & 0x08); ++i) {}
+}

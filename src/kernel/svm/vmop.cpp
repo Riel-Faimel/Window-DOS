@@ -106,9 +106,7 @@ bool build_objs(ObjEntry *&addr, size_t &len) {
 }
 
 bool build_drives(DriveEntry *&addr, size_t &len) {
-    const size_t count = driverletterspace
-        ? driverletterspace->info().get_size()
-        : 0;
+    const size_t count = driverletterspace.info().get_size();
 
     addr = nullptr;
     len = count;
@@ -118,7 +116,7 @@ bool build_drives(DriveEntry *&addr, size_t &len) {
     if (!addr) return false;
 
     for (size_t i = 0; i < count; i++) {
-        const auto &d = driverletterspace->info()[i];
+        const auto &d = driverletterspace.info()[i];
         addr[i] = DriveEntry{
             d.driver_letter.empty()
                 ? 0u

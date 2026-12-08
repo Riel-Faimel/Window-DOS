@@ -1,450 +1,541 @@
 #include "start.hpp"
-#include "syscall.hpp"
 #include "edit.hpp"
+#include "syscall.hpp"
+#include "file.hpp"
+#include "pipe.hpp"
+#include "console.hpp"
 #include "out.hpp"
-#include "line.hpp"
-#include "hexdump.hpp"
 
 namespace {
 
-using redos::cout;
+using redos::console;
 
-constexpr unsigned max_cols = 64;
-constexpr unsigned page_lines = 16;
-constexpr unsigned io_block = 128;
+constexpr unsigned max_file = 256 * 1024;
 
-char plines[page_lines][max_cols];
-unsigned pcount = 0;
-unsigned pfirst = 0;
-unsigned pstart = 0;
-unsigned pend = 0;
+unsigned file_size(const char *path) {
+    redos::file f;
+    if (!f.open(path)) return ~0u;
 
-struct Cursor {
-    redos::file *f;
-    unsigned limit;
-    unsigned pos;
-    char buf[io_block];
-    unsigned len;
-    unsigned at;
+    char buf[256];
+    const int total = f.list(buf, sizeof buf);
+    f.close();
+    if (total <= 0) return ~0u;
 
-    Cursor(redos::file &file, unsigned size): f{&file}, limit{size}, pos{0}, len{0}, at{0} {}
+    return reinterpret_cast<const redos::cluster_entry *>(buf)->size;
+}
 
-    bool get(char &c) {
-        if (at == len) {
-            if (pos >= limit) return false;
+bool write_file(const char *path, const char *data, unsigned len) {
+    redos::file f;
+    if (!f.open(path)) return false;
 
-            unsigned n = limit - pos;
-            if (n > io_block) n = io_block;
-
-            const int got = f->read(buf, pos, n);
-            if (got <= 0) return false;
-
-            len = static_cast<unsigned>(got);
-            at = 0;
+    unsigned done = 0;
+    while (done < len) {
+        const int put = f.write(data + done, done, len - done);
+        if (put <= 0) {
+            f.close();
+            return false;
         }
-
-        c = buf[at++];
-        ++pos;
-        return true;
+        done += static_cast<unsigned>(put);
     }
+
+    f.close();
+    return true;
+}
+
+class editor {
+public:
+    int run(const char *file, bool hex_mode);
+
+private:
+    console ui;
+    redos::pipe kbd;
+    const char *path = "";
+    char *data = nullptr;
+    unsigned len = 0;
+    unsigned cap = 0;
+    unsigned cursor = 0;
+    unsigned top = 0;
+    unsigned left = 0;
+    bool dirty = false;
+    bool hex = false;
+    bool quit_armed = false;
+    unsigned nibble = 0;
+    char message[48] = "";
+
+    bool load();
+    bool save();
+    void build_temp(char *out, unsigned out_cap) const;
+    void note(const char *s);
+
+    unsigned line_end(unsigned off) const;
+    unsigned line_start(unsigned pos) const;
+    unsigned line_offset(unsigned line) const;
+    void line_col(unsigned pos, unsigned &line, unsigned &col) const;
+    void move_line(int delta);
+    void move_page(int pages);
+    bool insert(char c);
+    void erase(unsigned at);
+
+    void title();
+    void status(const char *extra);
+    void render_text();
+    void render_hex();
+    int text_key(int key);
+    int hex_key(int key);
+    int hex_digit(int key) const;
 };
 
-unsigned line_len(const char *s) {
-    unsigned n = 0;
-    while (n < max_cols && s[n]) ++n;
-    return n;
-}
-
-void copy_into(char *line, const char *src) {
-    unsigned n = 0;
-    while (src[n] && n + 1 < max_cols) {
-        line[n] = src[n];
-        ++n;
+bool editor::load() {
+    const unsigned size = file_size(path);
+    if (size == ~0u) {
+        note("cannot stat file");
+        return false;
     }
-    line[n] = '\0';
-}
-
-unsigned parse_num(const char *s) {
-    while (*s == ' ') ++s;
-
-    unsigned n = 0;
-    while (*s >= '0' && *s <= '9') {
-        n = n * 10 + static_cast<unsigned>(*s - '0');
-        ++s;
-    }
-    return n;
-}
-
-unsigned count_lines(redos::file &f, unsigned size) {
-    Cursor c{f, size};
-    char ch;
-    char last = 0;
-    unsigned n = 0;
-
-    while (c.get(ch)) {
-        if (ch == '\n') ++n;
-        last = ch;
+    if (size > max_file) {
+        note("file too large");
+        return false;
     }
 
-    if (size && last != '\n') ++n;
-    return n;
-}
+    data = static_cast<char *>(redos::alloc(max_file));
+    if (!data) {
+        note("out of memory");
+        return false;
+    }
+    cap = max_file;
+    len = 0;
 
-bool load_page(redos::file &f, unsigned size, unsigned first) {
-    const unsigned total = count_lines(f, size);
-
-    pcount = 0;
-    pfirst = 0;
-    pstart = 0;
-    pend = 0;
-
-    if (!total) return true;
-
-    if (first >= total) {
-        const unsigned pages = (total + page_lines - 1) / page_lines;
-        first = (pages - 1) * page_lines;
+    redos::file f;
+    if (!f.open(path)) {
+        note("open failed");
+        return false;
     }
 
-    Cursor c{f, size};
-
-    for (unsigned n = 0; n < first; ) {
-        char ch;
-        if (!c.get(ch)) break;
-        if (ch == '\n') ++n;
+    while (len < size) {
+        const int got = f.read(data + len, len, size - len);
+        if (got <= 0) break;
+        len += static_cast<unsigned>(got);
     }
-
-    pfirst = first;
-    pstart = c.pos;
-
-    while (pcount < page_lines) {
-        char ch;
-        if (!c.get(ch)) break;
-
-        unsigned n = 0;
-        bool ended = false;
-
-        while (ch != '\n') {
-            if (n + 1 < max_cols) plines[pcount][n++] = ch;
-            if (!c.get(ch)) { ended = true; break; }
-        }
-
-        plines[pcount][n] = '\0';
-        ++pcount;
-        pend = c.pos;
-
-        if (ended) break;
-    }
-
+    f.close();
     return true;
 }
 
-void show_page() {
-    for (unsigned i = 0; i < pcount; ++i) {
-        cout << ' ' << pfirst + i + 1 << "| " << plines[i] << '\n';
-    }
+void editor::build_temp(char *out, unsigned out_cap) const {
+    unsigned dir_end = 0;
+    for (unsigned i = 0; path[i]; ++i)
+        if (path[i] == '\\') dir_end = i + 1;
+
+    unsigned n = 0;
+    for (unsigned i = 0; i < dir_end && n + 1 < out_cap; ++i) out[n++] = path[i];
+    const char name[] = "EDIT.TMP";
+    for (unsigned i = 0; name[i] && n + 1 < out_cap; ++i) out[n++] = name[i];
+    out[n] = '\0';
 }
 
-bool save_page(redos::file &f, unsigned &size) {
-    unsigned newlen = 0;
-    for (unsigned i = 0; i < pcount; ++i) newlen += line_len(plines[i]) + 1;
+bool editor::save() {
+    char temp[96];
+    build_temp(temp, sizeof temp);
 
-    const unsigned oldlen = pend - pstart;
-    const unsigned tail = size - pend;
-
-    char blk[io_block];
-
-    if (newlen > oldlen) {
-        const unsigned delta = newlen - oldlen;
-        unsigned left = tail;
-
-        while (left) {
-            const unsigned n = (left > io_block) ? io_block : left;
-            const unsigned from = pend + left - n;
-
-            if (f.read(blk, from, n) != static_cast<int>(n)) return false;
-            if (f.write(blk, from + delta, n) < 0) return false;
-
-            left -= n;
-        }
-
-        size += delta;
-    } else if (newlen < oldlen) {
-        const unsigned delta = oldlen - newlen;
-        unsigned done = 0;
-
-        while (done < tail) {
-            unsigned n = tail - done;
-            if (n > io_block) n = io_block;
-
-            if (f.read(blk, pend + done, n) != static_cast<int>(n)) return false;
-            if (f.write(blk, pend + done - delta, n) < 0) return false;
-
-            done += n;
-        }
-
-        for (unsigned i = size - delta; i < size; ++i) {
-            if (f.write("\n", i, 1) < 0) return false;
-        }
-
-        size -= delta;
+    redos::cluster_delete(temp);
+    if (redos::cluster_create(temp, 0) != 0) {
+        note("temp create failed");
+        return false;
     }
 
-    unsigned at = pstart;
-
-    for (unsigned i = 0; i < pcount; ++i) {
-        const unsigned n = line_len(plines[i]);
-
-        if (n && f.write(plines[i], at, n) < 0) return false;
-        at += n;
-
-        if (f.write("\n", at, 1) < 0) return false;
-        at += 1;
+    if (!write_file(temp, data, len) || file_size(temp) != len) {
+        redos::cluster_delete(temp);
+        note("temp write failed");
+        return false;
     }
 
-    pend = at;
+    redos::cluster_delete(path);
+    if (redos::cluster_create(path, 0) != 0) {
+        note("create failed; data kept in EDIT.TMP");
+        return false;
+    }
+
+    if (!write_file(path, data, len) || file_size(path) != len) {
+        note("write failed; data kept in EDIT.TMP");
+        return false;
+    }
+
+    redos::cluster_delete(temp);
+    dirty = false;
+    quit_armed = false;
+    note("saved");
     return true;
 }
 
-void text_file(redos::file &f, redos::pipe &kbd, const char *path, unsigned size) {
-    unsigned fsize = size;
+void editor::note(const char *s) {
+    redos::append(message, sizeof message, 0, s);
+}
 
-    if (!load_page(f, fsize, 0)) { cout << "[edit] read failed\n"; return; }
+unsigned editor::line_end(unsigned off) const {
+    while (off < len && data[off] != '\n') ++off;
+    return off;
+}
 
-    cout << "[edit] " << path << "  " << fsize << " bytes\n";
-    show_page();
-    cout << " e N=edit  a=append  d N=delete  l [N]=list  w=write  q=quit\n";
+unsigned editor::line_start(unsigned pos) const {
+    while (pos > 0 && data[pos - 1] != '\n') --pos;
+    return pos;
+}
 
-    bool dirty = false;
-    char cmd[64];
+unsigned editor::line_offset(unsigned line) const {
+    unsigned off = 0;
+    while (line && off < len) {
+        off = line_end(off);
+        if (off < len) ++off;
+        --line;
+    }
+    return off;
+}
 
-    while(1) {
-        cout << "> ";
-        redos::read_line(kbd, cmd, sizeof cmd);
+void editor::line_col(unsigned pos, unsigned &line, unsigned &col) const {
+    line = 0;
+    col = 0;
+    for (unsigned i = 0; i < pos && i < len; ++i) {
+        if (data[i] == '\n') {
+            ++line;
+            col = 0;
+        } else {
+            ++col;
+        }
+    }
+}
 
-        const char *p = cmd;
-        while (*p == ' ') ++p;
-        if (!*p) continue;
+void editor::move_line(int delta) {
+    unsigned line = 0, col = 0;
+    line_col(cursor, line, col);
 
-        if (*p == 'q') {
-            if (dirty) { cout << "[edit] not written, use w\n"; continue; }
-            break;
+    long target = static_cast<long>(line) + delta;
+    if (target < 0) target = 0;
+
+    const unsigned off = line_offset(static_cast<unsigned>(target));
+    const unsigned length = line_end(off) - off;
+    cursor = off + (col < length ? col : length);
+}
+
+void editor::move_page(int pages) {
+    move_line(static_cast<int>(ui.body_rows()) * pages);
+}
+
+bool editor::insert(char c) {
+    if (len >= cap) {
+        note("buffer full");
+        return false;
+    }
+
+    for (unsigned i = len; i > cursor; --i) data[i] = data[i - 1];
+    data[cursor++] = c;
+    ++len;
+    dirty = true;
+    quit_armed = false;
+    return true;
+}
+
+void editor::erase(unsigned at) {
+    if (at >= len) return;
+
+    for (unsigned i = at; i + 1 < len; ++i) data[i] = data[i + 1];
+    --len;
+    dirty = true;
+    quit_armed = false;
+}
+
+void editor::title() {
+    char line[128];
+    unsigned n = 0;
+
+    n = redos::append(line, sizeof line, n, " edit  ");
+    n = redos::append(line, sizeof line, n, path);
+    if (dirty) n = redos::append(line, sizeof line, n, "  [modified]");
+    if (hex) n = redos::append(line, sizeof line, n, "  [hex]");
+
+    ui.bar(0, line);
+}
+
+void editor::status(const char *extra) {
+    char line[128];
+    unsigned n = 0;
+
+    n = redos::append(line, sizeof line, n, " ");
+    n = redos::append(line, sizeof line, n, extra ? extra : "");
+    n = redos::append(line, sizeof line, n, "  ");
+    n = redos::append_uint(line, sizeof line, n, len);
+    n = redos::append(line, sizeof line, n, " bytes  Ctrl-S save  Ctrl-Q quit");
+
+    ui.bar(ui.rows() - 1, line, message);
+}
+
+void editor::render_text() {
+    unsigned line = 0, col = 0;
+    line_col(cursor, line, col);
+
+    const unsigned rows = ui.body_rows();
+    const unsigned width = ui.columns();
+
+    if (line < top) top = line;
+    if (line >= top + rows) top = line - rows + 1;
+    if (col < left) left = col;
+    if (col >= left + width) left = col - width + 1;
+
+    ui.clear();
+    title();
+
+    for (unsigned r = 0; r < rows; ++r) {
+        const unsigned row_line = top + r;
+        const unsigned off = line_offset(row_line);
+        if (off >= len && row_line != line) continue;
+
+        const unsigned end = line_end(off);
+        unsigned c = 0;
+        for (unsigned i = off + left; i < end && c < width; ++i, ++c) {
+            char ch = data[i];
+            const unsigned byte = static_cast<unsigned char>(ch);
+            if (ch == '\t') ch = ' ';
+            else if (byte < 0x20 || byte > 0x7E) ch = '.';
+            ui.put(console::body_top + r, c, ch, redos::ui_fg, redos::ui_bg);
         }
 
-        if (*p == 'w') {
-            if (!dirty) { cout << "[edit] no change\n"; continue; }
-            if (save_page(f, fsize)) { dirty = false; cout << "[edit] wrote\n"; }
+        if (row_line == line && col >= left && col < left + width) {
+            char ch = (cursor < len && data[cursor] != '\n') ? data[cursor] : ' ';
+            const unsigned byte = static_cast<unsigned char>(ch);
+            if (byte < 0x20 || byte > 0x7E) ch = ' ';
+            ui.put(console::body_top + r, col - left, ch,
+                   redos::ui_bg, redos::ui_fg);
+        }
+    }
+
+    char info[64];
+    unsigned n = 0;
+    n = redos::append(info, sizeof info, n, "line ");
+    n = redos::append_uint(info, sizeof info, n, line + 1);
+    n = redos::append(info, sizeof info, n, "  col ");
+    n = redos::append_uint(info, sizeof info, n, col + 1);
+    status(info);
+}
+
+void editor::render_hex() {
+    const unsigned rows = ui.body_rows();
+    const unsigned line = cursor / 16;
+
+    if (line * 16 < top) top = line * 16;
+    if (line >= top / 16 + rows) top = (line - rows + 1) * 16;
+
+    ui.clear();
+    title();
+
+    for (unsigned r = 0; r < rows; ++r) {
+        const unsigned off = top + r * 16;
+        if (off >= len) continue;
+
+        char head[8];
+        unsigned n = redos::append_hex(head, sizeof head, 0, off, 4);
+        n = redos::append(head, sizeof head, n, ": ");
+        ui.puts(console::body_top + r, 0, head, n,
+                redos::ui_fg, redos::ui_bg);
+
+        unsigned c = 6;
+        for (unsigned i = 0; i < 16; ++i) {
+            if (off + i >= len) break;
+
+            const bool at = (off + i == cursor);
+            const unsigned fg = at ? redos::ui_bg : redos::ui_fg;
+            const unsigned bg = at ? redos::ui_fg : redos::ui_bg;
+            const unsigned value = static_cast<unsigned char>(data[off + i]);
+            static const char digits[] = "0123456789ABCDEF";
+
+            ui.put(console::body_top + r, c, digits[value >> 4], fg, bg);
+            ui.put(console::body_top + r, c + 1, digits[value & 0x0F], fg, bg);
+            c += 3;
+        }
+
+        c = 6 + 48 + 1;
+        ui.put(console::body_top + r, c - 1, '|', redos::ui_fg, redos::ui_bg);
+        for (unsigned i = 0; i < 16 && off + i < len; ++i) {
+            const unsigned char byte = static_cast<unsigned char>(data[off + i]);
+            char ch = (byte >= 0x20 && byte < 0x7F) ? static_cast<char>(byte) : '.';
+            const bool at = (off + i == cursor);
+            ui.put(console::body_top + r, c + i, ch,
+                   at ? redos::ui_bg : redos::ui_fg,
+                   at ? redos::ui_fg : redos::ui_bg);
+        }
+    }
+
+    char info[64];
+    unsigned n = 0;
+    n = redos::append(info, sizeof info, n, "offset 0x");
+    n = redos::append_hex(info, sizeof info, n, cursor, 4);
+    status(info);
+}
+
+int editor::hex_digit(int key) const {
+    if (key >= '0' && key <= '9') return key - '0';
+    if (key >= 'a' && key <= 'f') return key - 'a' + 10;
+    if (key >= 'A' && key <= 'F') return key - 'A' + 10;
+    return -1;
+}
+
+int editor::hex_key(int key) {
+    const unsigned rows = ui.body_rows();
+    int digit = hex_digit(key);
+
+    if (digit >= 0) {
+        if (!len) return 0;
+        if (cursor >= len) cursor = len - 1;
+
+        unsigned value = static_cast<unsigned char>(data[cursor]);
+        if (nibble == 0) {
+            value = (value & 0x0F) | (static_cast<unsigned>(digit) << 4);
+            data[cursor] = static_cast<char>(value);
+            nibble = 1;
+        } else {
+            value = (value & 0xF0) | static_cast<unsigned>(digit);
+            data[cursor] = static_cast<char>(value);
+            nibble = 0;
+            if (cursor + 1 < len) ++cursor;
+        }
+        dirty = true;
+        quit_armed = false;
+        return 0;
+    }
+
+    nibble = 0;
+
+    if (key == redos::key_left) cursor = cursor ? cursor - 1 : 0;
+    else if (key == redos::key_right && cursor + 1 < len) ++cursor;
+    else if (key == redos::key_up) cursor = cursor >= 16 ? cursor - 16 : cursor;
+    else if (key == redos::key_down) {
+        if (cursor + 16 < len) cursor += 16;
+    } else if (key == redos::key_page_up) {
+        const unsigned step = rows * 16;
+        cursor = cursor > step ? cursor - step : 0;
+    } else if (key == redos::key_page_down) {
+        const unsigned step = rows * 16;
+        cursor = cursor + step < len ? cursor + step : (len ? len - 1 : 0);
+    } else if (key == redos::key_home) {
+        cursor = 0;
+    } else if (key == redos::key_end) {
+        cursor = len ? len - 1 : 0;
+    }
+
+    return 0;
+}
+
+int editor::text_key(int key) {
+    switch (key) {
+    case redos::key_left:
+        if (cursor) --cursor;
+        return 0;
+    case redos::key_right:
+        if (cursor < len) ++cursor;
+        return 0;
+    case redos::key_up:
+        move_line(-1);
+        return 0;
+    case redos::key_down:
+        move_line(1);
+        return 0;
+    case redos::key_page_up:
+        move_page(-1);
+        return 0;
+    case redos::key_page_down:
+        move_page(1);
+        return 0;
+    case redos::key_home:
+        cursor = line_start(cursor);
+        return 0;
+    case redos::key_end:
+        cursor = line_end(cursor);
+        return 0;
+    case redos::key_backspace:
+        if (cursor) {
+            erase(cursor - 1);
+            --cursor;
+        }
+        return 0;
+    case redos::key_delete:
+    case 0x04:
+        erase(cursor);
+        return 0;
+    case redos::key_enter:
+        insert('\n');
+        return 0;
+    case redos::key_tab:
+        for (unsigned i = 0; i < 4; ++i) insert(' ');
+        return 0;
+    default:
+        break;
+    }
+
+    if (key >= 0x20 && key <= 0x7E) insert(static_cast<char>(key));
+    return 0;
+}
+
+int editor::run(const char *file, bool hex_mode) {
+    path = file;
+    hex = hex_mode;
+
+    if (!load()) {
+        if (data) redos::free(data);
+        data = nullptr;
+        redos::cout << "[edit] " << message << ": '" << path << "'\n";
+        return 1;
+    }
+
+    if (!ui.open()) {
+        redos::free(data);
+        data = nullptr;
+        redos::cout << "[edit] screen unavailable\n";
+        return 1;
+    }
+    if (!kbd.open("kbd")) {
+        ui.close();
+        redos::free(data);
+        data = nullptr;
+        redos::cout << "[edit] no kbd\n";
+        return 1;
+    }
+
+    while (1) {
+        ui.clear();
+        if (hex) render_hex();
+        else render_text();
+        ui.flush();
+
+        const int key = redos::read_key(kbd);
+
+        if (key == 0x13) {
+            save();
             continue;
         }
 
-        if (*p == 'l') {
-            ++p;
-
-            if (dirty && !save_page(f, fsize)) continue;
-            dirty = false;
-
-            unsigned n = parse_num(p);
-            if (n) --n;
-
-            if (!load_page(f, fsize, n)) { cout << "[edit] read failed\n"; continue; }
-            show_page();
-            continue;
-        }
-
-        if (*p == 'a') {
-            if (pcount >= page_lines) { cout << "[edit] page full, use w\n"; continue; }
-
-            cout << "+| ";
-            redos::read_line(kbd, cmd, sizeof cmd);
-
-            if (*cmd) {
-                copy_into(plines[pcount], cmd);
-                ++pcount;
-                dirty = true;
-                show_page();
-            }
-            continue;
-        }
-
-        if (*p == 'd') {
-            const unsigned n = parse_num(p + 1);
-            if (n <= pfirst || n > pfirst + pcount) {
-                cout << "[edit] no line " << n << '\n';
+        if (key == 0x11 || key == redos::key_escape) {
+            if (dirty && !quit_armed) {
+                note("unsaved changes: Ctrl-Q again to quit");
+                quit_armed = true;
                 continue;
             }
-
-            const unsigned at = n - pfirst - 1;
-            for (unsigned i = at; i + 1 < pcount; ++i) copy_into(plines[i], plines[i + 1]);
-            --pcount;
-            dirty = true;
-            show_page();
-            continue;
-        }
-
-        const unsigned n = (*p == 'e') ? parse_num(p + 1) : parse_num(p);
-        if (n > pfirst && n <= pfirst + pcount) {
-            const unsigned at = n - pfirst - 1;
-
-            cout << ' ' << n << "| " << plines[at] << '\n' << "new: ";
-            redos::read_line(kbd, cmd, sizeof cmd);
-
-            if (*cmd) {
-                copy_into(plines[at], cmd);
-                dirty = true;
-                show_page();
-            }
-            continue;
-        }
-
-        cout << "[edit] ?\n";
-    }
-}
-
-unsigned parse_hex(const char *&s) {
-    while (*s == ' ') ++s;
-
-    unsigned v = 0;
-    bool any = false;
-
-    while(1) {
-        unsigned d = 16;
-        if (*s >= '0' && *s <= '9') d = static_cast<unsigned>(*s - '0');
-        else if (*s >= 'a' && *s <= 'f') d = static_cast<unsigned>(*s - 'a' + 10);
-        else if (*s >= 'A' && *s <= 'F') d = static_cast<unsigned>(*s - 'A' + 10);
-        if (d >= 16) break;
-
-        v = v * 16 + d;
-        any = true;
-        ++s;
-    }
-
-    return any ? v : (unsigned)-1;
-}
-
-constexpr unsigned hex_page = 16 * 16;
-
-void show_page(const char *page, unsigned base, unsigned len) {
-    for (unsigned at = 0; at < len; at += 16) {
-        unsigned n = len - at;
-        if (n > 16) n = 16;
-        redos::print_hex_line(page + at, base + at, n);
-    }
-}
-
-void show_line(const char *page, unsigned base, unsigned len, unsigned at) {
-    const unsigned start = at - (at % 16);
-    const unsigned in = start - base;
-
-    unsigned n = (len > in) ? len - in : 0;
-    if (n > 16) n = 16;
-
-    redos::print_hex_line(page + in, start, n);
-}
-
-bool load_page(redos::file &f, char *page, unsigned &base, unsigned &len, unsigned at) {
-    base = at - (at % hex_page);
-
-    const int got = f.read(page, base, hex_page);
-    len = (got > 0) ? static_cast<unsigned>(got) : 0;
-
-    return got >= 0;
-}
-
-bool save_page(redos::file &f, const char *page, unsigned base, unsigned len) {
-    const int put = f.write(page, base, len);
-    if (put < 0) { cout << "[edit] write failed\n"; return false; }
-
-    cout << "[edit] wrote " << static_cast<unsigned>(put) << " bytes\n";
-    return true;
-}
-
-void hex_file(redos::file &f, redos::pipe &kbd, const char *path, unsigned size) {
-    char page[hex_page];
-    unsigned base = 0;
-    unsigned len = 0;
-    bool dirty = false;
-
-    if (!load_page(f, page, base, len, 0)) { cout << "[edit] read failed\n"; return; }
-
-    cout << "[edit] " << path << "  " << size << " bytes  (hex)\n";
-    show_page(page, base, len);
-    cout << " l OFF=list  OFF BYTE...=poke  w=write  q=quit\n";
-
-    char cmd[64];
-
-    while(1) {
-        cout << "> ";
-        redos::read_line(kbd, cmd, sizeof cmd);
-
-        const char *p = cmd;
-        while (*p == ' ') ++p;
-        if (!*p) continue;
-
-        if (*p == 'q') {
-            if (dirty) { cout << "[edit] not written, use w\n"; continue; }
             break;
         }
 
-        if (*p == 'w') {
-            if (!dirty) { cout << "[edit] no change\n"; continue; }
-            if (save_page(f, page, base, len)) dirty = false;
-            continue;
-        }
+        quit_armed = false;
+        message[0] = '\0';
 
-        const bool list = (*p == 'l');
-        if (list) ++p;
-
-        unsigned at = parse_hex(p);
-        if (at == (unsigned)-1) {
-            if (!list) { cout << "[edit] ?\n"; continue; }
-            at = base;
-        }
-
-        if (at > size) { cout << "[edit] beyond end\n"; continue; }
-
-        if (at < base || at >= base + len) {
-            if (dirty && !save_page(f, page, base, len)) continue;
-            dirty = false;
-
-            if (!load_page(f, page, base, len, at)) { cout << "[edit] read failed\n"; continue; }
-        }
-
-        if (list) { show_page(page, base, len); continue; }
-
-        const unsigned first = at;
-        bool touched = false;
-
-        while(1) {
-            const unsigned b = parse_hex(p);
-            if (b == (unsigned)-1 || b > 0xFF) break;
-
-            if (at < base || at >= base + len) {
-                if (dirty && !save_page(f, page, base, len)) break;
-                dirty = false;
-
-                if (!load_page(f, page, base, len, at)) break;
-            }
-
-            page[at - base] = static_cast<char>(b);
-            if (at - base >= len) {
-                for (unsigned i = len; i < at - base; ++i) page[i] = 0;
-                len = at - base + 1;
-            }
-            dirty = true;
-            touched = true;
-            ++at;
-        }
-
-        if (!touched) { cout << "[edit] need bytes, e.g. 10 FF\n"; continue; }
-
-        show_line(page, base, len, first);
+        if (hex) hex_key(key);
+        else text_key(key);
     }
+
+    if (data) redos::free(data);
+    kbd.close();
+    ui.close();
+    return 0;
 }
 
-}
+} // namespace
 
-void edit_file(redos::file &f, redos::pipe &kbd, const char *path, unsigned size, bool hex) {
-    if (hex) hex_file(f, kbd, path, size);
-    else text_file(f, kbd, path, size);
+int edit_file(const char *path, bool hex) {
+    editor e;
+    return e.run(path, hex);
 }
 
 int main(unsigned argc, char **argv) {
@@ -463,35 +554,5 @@ int main(unsigned argc, char **argv) {
         return 1;
     }
 
-    redos::pipe kbd;
-    if (!kbd.open("kbd")) {
-        redos::cout << "[edit] no kbd\n";
-        return 1;
-    }
-
-    redos::file f;
-    if (!f.open(path)) {
-        redos::cout << "[edit] open failed: '" << path << "'\n";
-        return 1;
-    }
-
-    char buf[256];
-    const int total = f.list(buf, sizeof buf);
-    if (total <= 0) {
-        redos::cout << "[edit] list failed\n";
-        f.close();
-        return 1;
-    }
-
-    const auto *self = reinterpret_cast<const redos::cluster_entry *>(buf);
-    if (self->attr & redos::attr_directory) {
-        redos::cout << "[edit] not a file: '" << path << "'\n";
-        f.close();
-        return 1;
-    }
-
-    edit_file(f, kbd, path, self->size, hex);
-
-    f.close();
-    return 0;
+    return edit_file(path, hex);
 }

@@ -25,6 +25,9 @@ public:
     virtual unsigned width() const = 0;
     virtual unsigned height() const = 0;
     virtual void flush() = 0;
+
+    /** 等一帧/垂直回扫；不支持同步的 Screen 可以什么都不做。 */
+    virtual void wait() {}
 };
 
 #endif

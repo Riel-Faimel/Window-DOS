@@ -23,7 +23,7 @@ public:
     virtual unsigned get(void *, unsigned, unsigned) = 0;
 };
 
-class IntStream : public Stream {
+class IntStream : public IStream {
 public:
     virtual ~IntStream() = default;
 

@@ -109,6 +109,37 @@ void free(void *ptr) {
     syscall(sys_free, reinterpret_cast<unsigned>(ptr));
 }
 
+unsigned screen_open(const char *name) {
+    bool err = false;
+    const unsigned h = syscall(
+        sys_screen_open, reinterpret_cast<unsigned>(name), 0, 0, 0, &err);
+    return err ? 0u : h;
+}
+
+unsigned screen_info(unsigned handle) {
+    bool err = false;
+    const unsigned info = syscall(sys_screen_info, handle, 0, 0, 0, &err);
+    return err ? 0u : info;
+}
+
+int screen_flush(unsigned handle, const void *pixels,
+                 unsigned x, unsigned y, unsigned w, unsigned h) {
+    bool err = false;
+    const unsigned xy = (x << 16) | (y & 0xFFFFu);
+    const unsigned wh = (w << 16) | (h & 0xFFFFu);
+    const unsigned re = syscall(
+        sys_screen_flush, handle, reinterpret_cast<unsigned>(pixels), xy, wh, &err);
+    return err ? -1 : static_cast<int>(re);
+}
+
+void screen_wait(unsigned handle) {
+    syscall(sys_screen_wait, handle);
+}
+
+void screen_close(unsigned handle) {
+    syscall(sys_screen_close, handle);
+}
+
 int exec(const char *path, unsigned argc, const void *argv) {
     bool err = false;
     const unsigned re = syscall(

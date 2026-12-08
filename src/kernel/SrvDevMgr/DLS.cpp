@@ -1,8 +1,6 @@
 #include "_DLS.hpp"
 
-DLS* driverletterspace;
-
-DLS::DLS(){ driverletterspace = this; }
+DLS driverletterspace;
 
 void DLS::regist(Cluster *clu, String le){
     String letter;

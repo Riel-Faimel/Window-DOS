@@ -135,7 +135,7 @@ protected:
 
 public:
     // --- 构造 / 析构 / 拷贝 / 移动 -------------------------------------
-    array() = default;
+    array() noexcept = default;
 
     // 原版语义：参数是**容量**（不是 size）。保留这个含义，
     // 因为 `rtl::array<char> hex_string(2)` 这类调用已经这么用了。

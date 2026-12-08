@@ -7,6 +7,7 @@ void ps2_handler();
 unsigned ps2_saved_eax = 0;
 unsigned ps2_saved_eip = 0;
 unsigned ps2_saved_cs = 0;
+u8 ps2_irq_source = 0;
 void ps2_kbd_dispatch_work() {
     if (ps2_kbd_stream) ps2_kbd_stream->dispatch();
 }
@@ -47,13 +48,15 @@ bool init(){
     outb(0x20, CMD);
     io_wait();
     unsigned char config = inb(DATA);
-    config |= 0x01;
-    config &= ~0x10; // 禁用鼠标中断
+    config |= 0x03;  // IRQ1 键盘 + IRQ12 鼠标
+    config &= ~0x10; // 打开鼠标时钟
     outb(0x60, CMD);
     io_wait();
     outb(config, DATA);
     io_wait();
-    outb(0xAE, CMD);
+    outb(0xAE, CMD); // 键盘口
+    io_wait();
+    outb(0xA8, CMD); // 鼠标口
     io_wait();
 
     while (inb(CMD) & 0x01) {
@@ -65,6 +68,25 @@ bool init(){
             return false;
         }
     }
+
+    // 鼠标：set defaults + enable data reporting。ACK 暂时读掉即可。
+    auto aux_write = [](u8 value) {
+        outb(0xD4, CMD);
+        io_wait();
+        outb(value, DATA);
+        io_wait();
+    };
+    auto aux_read = []() -> u8 {
+        for (unsigned i = 0; i < 100000u; ++i)
+            if (inb(CMD) & 0x01) return inb(DATA);
+        return 0;
+    };
+
+    aux_write(0xF6);
+    (void)aux_read();
+    aux_write(0xF4);
+    (void)aux_read();
+
     return true;
 }
 
@@ -75,12 +97,14 @@ InsideModuleRecord PDevDrv head {
 };
 
 InsideModuleRecord KrnlObj conv { [] () -> Converter *{ return new PS2KBConv; } };
+InsideModuleRecord KrnlObj msconv { [] () -> Converter *{ return new PS2MSConv; } };
 
 ps2 *ps2::self = nullptr;
 
 ps2::ps2() {
     self = this;
     interrupt_distributor.reg_irq(&ps2_handler, IRQ::keyboard);
+    interrupt_distributor.reg_irq(&ps2_handler, IRQ::PS_2);
     if(init())return;
     LocalDebugInfo(else kout << "[PS2] Init Failed\n";)
 }
@@ -89,6 +113,7 @@ void ps2::ps2_handler_c(){
     if (!self) return;
     u8 status = inb(CMD);
     u8 data = inb(DATA);
+    ps2_irq_source = (status & 0x20) ? 1 : 0;
     LocalDebugInfo(
         kout << "\n[K" << (int)status << ":" << (int)data
              << " cs:eip=" << (int)ps2_saved_cs << ":" << (int)ps2_saved_eip

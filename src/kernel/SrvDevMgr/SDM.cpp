@@ -1,14 +1,12 @@
-#include "SDM.hpp"
+#include "_SDM.hpp"
 
-StreamDeviceManager *sdm = nullptr;
+StreamDeviceManager sdm;
 
 static String device_name(const String &name) {
     auto part = name.split("\\\\");   // device\\port
     if (part.size() == 0) return String{};
     return part[0];
 }
-
-StreamDeviceManager::StreamDeviceManager(): space{}, id_count{1} { sdm = this; }
 
 void StreamDeviceManager::regist(Stream *stream, String name) {
     if (!stream) return;
@@ -87,10 +85,6 @@ void StreamDeviceManager::cancel(SDMHandle &win, TCB *t) {
     }
 }
 
-void SDMHandle::regist(TCB *t) {
-    if (sdm) sdm->regist(*this, t);
-}
+void SDMHandle::regist(TCB *t) { sdm.regist(*this, t); }
 
-void SDMHandle::cancel(TCB *t) {
-    if (sdm) sdm->cancel(*this, t);
-}
+void SDMHandle::cancel(TCB *t) { sdm.cancel(*this, t); }

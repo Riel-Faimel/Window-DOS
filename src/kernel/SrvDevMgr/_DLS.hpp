@@ -1,8 +1,10 @@
 #include "DLS.hpp"
-#include "sdef.hpp"
 #include <global/macro.hpp>
 #include <stdio>
 #include <WM/wm.hpp>
+
+#define ClusterDeviceManagerDefination_OpenErrorCode_NotCloseHandler (unsigned)1
+#define ClusterDeviceManagerDefination_OpenErrorCode_NoSuchDisk (unsigned)2
 
 namespace {
 

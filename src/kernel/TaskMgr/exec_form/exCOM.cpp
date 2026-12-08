@@ -1,11 +1,11 @@
 #include "exCOM.hpp"
-#include <SrvDevMgr/DLS.hpp>
-#include <mm/mm.hpp>
 //#define LocalDebug
 #include <global/macro.hpp>
+#include <SrvDevMgr/DLS.hpp>
+#include <mm/mm.hpp>
 
 bool exCOM::execable(CDMHandle *win_) {
-    driverletterspace->read(&buf, win_, 0, sizeof(Header));
+    driverletterspace.read(&buf, win_, 0, sizeof(Header));
     if (buf.magic[0] != 'E' || buf.magic[1] != 'C' || 
         buf.magic[2] != 'O' || buf.magic[3] != 'M'
     ) {
@@ -39,9 +39,9 @@ void exCOM::load() {
     memorymanager.alloc(mem::MemSpace::current(), (lo & 0xFFFu) + (end - lo),
                         {.want = lo, .ring = 3, .write = 1});
 
-    driverletterspace->read((void*)text, win, buf.text_offset, buf.text_size);
+    driverletterspace.read((void*)text, win, buf.text_offset, buf.text_size);
     if (buf.data_size > 0) {
-        driverletterspace->read((void*)data, win, buf.data_offset, buf.data_size);
+        driverletterspace.read((void*)data, win, buf.data_offset, buf.data_size);
     }
     if (buf.bss_size > 0) {
         __builtin_memset((void*)(bss ? bss : data_end), 0, buf.bss_size);

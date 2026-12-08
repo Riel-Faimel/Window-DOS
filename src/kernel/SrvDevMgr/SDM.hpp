@@ -20,10 +20,10 @@ public:
         String name;
     };
 
-    rtl::list<Entry> space;
-    unsigned id_count = 1;
+    rtl::list<Entry> space {};
+    unsigned id_count {1};
 
-    StreamDeviceManager();
+    StreamDeviceManager() noexcept = default;
 
     void regist(Stream *, String = String{});
 
@@ -43,6 +43,6 @@ public:
     void cancel(SDMHandle &, TCB *);
 };
 
-extern StreamDeviceManager *sdm;
+extern StreamDeviceManager sdm;
 
 #endif

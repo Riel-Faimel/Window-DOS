@@ -34,6 +34,9 @@ private:
 public:
     GraphicsConsole(Screen &screen, const u8 *font_data);
     void write(const char *buf, size_t len) override;
+
+    /** 整屏重画：图形窗口关闭后把控制台内容恢复回来。 */
+    void repaint();
 };
 
 #endif

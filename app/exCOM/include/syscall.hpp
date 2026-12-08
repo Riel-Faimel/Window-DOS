@@ -23,6 +23,11 @@ enum syscall_id : unsigned {
     sys_stream_read_plain,
     sys_alloc,
     sys_free,
+    sys_screen_open,
+    sys_screen_info,
+    sys_screen_flush,
+    sys_screen_close,
+    sys_screen_wait,
 };
 
 /** cluster_list 返回的记录：{ size, attr, name_len, name[] }，按 4 字节对齐。 */
@@ -79,6 +84,14 @@ int cluster_delete(const char *path);
  */
 void *alloc(unsigned bytes);
 void free(void *ptr);
+
+/** 图形窗口。info 返回 (width << 16) | height。 */
+unsigned screen_open(const char *name);
+unsigned screen_info(unsigned handle);
+int screen_flush(unsigned handle, const void *pixels,
+                 unsigned x, unsigned y, unsigned w, unsigned h);
+void screen_wait(unsigned handle);
+void screen_close(unsigned handle);
 
 /** 进程。 */
 int exec(const char *path, unsigned argc = 0, const void *argv = nullptr);

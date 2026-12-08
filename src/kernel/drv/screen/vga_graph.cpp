@@ -4,6 +4,7 @@
 #include "vga_hw.hpp"
 #include "console.hpp"
 #include "screen_srv.hpp"
+#include <SrvDevMgr/SM.hpp>
 #include <global/macro.hpp>
 #include <interface/hardev/drvhead.hpp>
 #include <port>
@@ -36,6 +37,12 @@ constexpr u8 crtc_mode12[24] = {
 
 // VGA 字符发生器（plane 2）里固件装好的 8x16 字模，256 字符 x 32 字节。
 u8 font_store[8192];
+
+GraphicsConsole *graphics_console = nullptr;
+
+void restore_console() {
+    if (graphics_console) graphics_console->repaint();
+}
 
 void set_mode12h() {
     outb(0xE3, vga::misc_port);             // 25.175MHz, color, RAM enable, neg sync
@@ -133,7 +140,9 @@ void VGA_graph::work() {
     }
 
     auto *console = new GraphicsConsole(*screen, font_store);
+    graphics_console = console;
     vgatextout.set_graphics(console);
+    screenmanager.regist(screen, "screen", restore_console);
 
     kout << "[VGA] " << vendor << ':' << device << " graphics 640x480x16\n";
     LocalDebugInfo(

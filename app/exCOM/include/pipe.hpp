@@ -19,6 +19,7 @@ public:
     unsigned handle() const;
 
     int read(void *buf, unsigned count);
+    int read_plain(void *buf, unsigned count);
     pipe &operator >> (char &c);
     pipe &operator >> (unsigned char &c);
 

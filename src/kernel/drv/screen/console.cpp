@@ -100,6 +100,22 @@ void GraphicsConsole::scroll() {
     cx = 0;
 }
 
+void GraphicsConsole::repaint() {
+    for (unsigned y = 0; y < scr.height(); ++y) {
+        auto &row = scr[y];
+        for (unsigned x = 0; x < scr.width(); ++x)
+            row[x] = Screen::Pixel{DisplayBackground};
+    }
+
+    for (unsigned y = 0; y < rows; ++y)
+        for (unsigned x = 0; x < columns; ++x)
+            draw_cell(x, y);
+
+    cursor_visible = false;
+    draw_cursor();
+    scr.flush();
+}
+
 void GraphicsConsole::write(const char *buf, size_t len) {
     if (!buf || len == 0) return;
 

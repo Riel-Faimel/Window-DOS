@@ -18,17 +18,12 @@ void LoaderMain(){
 
     // init work running on CPU0
     try {
-        class Kernel {
-        public:
-            DLS dls{};
-            StreamDeviceManager sdm{};
-            KernelModule kernelmodule;
-            SysVM svm;
-        } renew_DOS;
+        KernelModule kernelmodule;
+        SysVM svm;
 #ifdef PerfTest
         kout << "[BOOT] perf test mode\n";
         Multi_Channel_executor.run(perf_main, 0, nullptr, {}, 1, 0);
-        while(1) asm volatile ("sti\n hlt");
+        thread::exit();
 #else
         kout << "[BOOT] start INIT.COM\n";
         //asm volatile ("int $13");

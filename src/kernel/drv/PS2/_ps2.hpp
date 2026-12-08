@@ -121,6 +121,66 @@ public:
         return 0;
     }
 
+    unsigned get(void *buf, unsigned, unsigned num) override {
+        return kb.take(buf, 0, num);
+    }
+
+    unsigned control(unsigned, String, void *, unsigned) override { return 0; }
+    void status() override {}
+};
+
+class MouseStream : public IStream {
+    PS2_MS &ms;
+    u8 packet[3] = {};
+    unsigned have = 0;
+
+public:
+    explicit MouseStream(PS2_MS &ms_): ms{ms_} {}
+
+    unsigned open(String) override { return 1; }
+    unsigned close(unsigned) override { return 0; }
+
+    /**
+     * 返回 3 字节事件：{ buttons, dx, dy }，dx/dy 是补码字节。
+     * dy 已转换成屏幕坐标（正方向向下）。
+     * 读取长度不足 3 或还没有完整包时返回 0。
+     */
+    unsigned get(void *buf, unsigned, unsigned n) override {
+        if (!buf || n < 3) return 0;
+
+        auto out = static_cast<u8 *>(buf);
+        unsigned made = 0;
+
+        while (made + 3 <= n) {
+            while (have < 3) {
+                const unsigned got = ms.take(packet + have, 0, 3 - have);
+                if (!got) break;
+                have += got;
+            }
+
+            if (have < 3) break;
+
+            // 标准 PS/2 包的第 1 字节 bit3 恒为 1；不同步就丢掉一个字节。
+            if (!(packet[0] & 0x08)) {
+                packet[0] = packet[1];
+                packet[1] = packet[2];
+                have = 2;
+                continue;
+            }
+
+            out[made++] = packet[0] & 0x07;
+            out[made++] = packet[1];
+
+            // PS/2 的 Y 正方向是“上”，屏幕坐标的 Y 正方向是“下”。
+            int dy = -static_cast<int>(static_cast<signed char>(packet[2]));
+            if (dy > 127) dy = 127;
+            out[made++] = static_cast<u8>(dy);
+            have = 0;
+        }
+
+        return made;
+    }
+
     unsigned control(unsigned, String, void *, unsigned) override { return 0; }
     void status() override {}
 };
@@ -134,7 +194,19 @@ public:
     }
     void conv(KernelObj *obj) override {
         auto kb = dynamic_cast<PS2_KB *>(obj);
-        if (kb) { sdm->regist(new KBStream{*kb}, String("kbd")); }
+        if (kb) { sdm.regist(new KBStream{*kb}, String("kbd")); }
+    }
+};
+
+class PS2MSConv : public Converter {
+public:
+    MatchDegree touch(KernelObj *obj) override {
+        if (dynamic_cast<PS2_MS *>(obj)) return MatchDegree::MatchWell;
+        return MatchDegree::Unknow;
+    }
+    void conv(KernelObj *obj) override {
+        auto *ms = dynamic_cast<PS2_MS *>(obj);
+        if (ms) sdm.regist(new MouseStream{*ms}, String("mouse"));
     }
 };
 

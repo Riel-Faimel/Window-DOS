@@ -156,7 +156,9 @@ void InterruptDistributor::reg_irq(void (*handler)(), IRQ irq_num, arch::CPUInde
     // handler 已进 CPU 的 IDT；master 线可以直接开。
     // 从片线在 cascade IRQ2 的 handler 落地之前保持屏蔽，
     // 否则 CPU 会先取 0x32 而 #GP。
-    if ((unsigned)irq_num < 8)
+    // PS/2 鼠标在从片 IRQ12；它的 IDT handler 已经装好，直接连同
+    // master cascade 一起打开。其它从片线仍保持原来的保守行为。
+    if ((unsigned)irq_num < 8 || irq_num == IRQ::PS_2)
         pic.unmask(irq_num);
     else
         pic.mask(irq_num);

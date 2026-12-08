@@ -39,10 +39,8 @@ void WindowManager::remove(void *id) {
 }
 
 SDMHandle *WindowManager::sdm_open(String name) {
-    if (!sdm) return nullptr;
-
     auto *h = new SDMHandle{};
-    if (!sdm->open(*h, name)) {
+    if (!sdm.open(*h, name)) {
         delete h;
         return nullptr;
     }
@@ -53,9 +51,7 @@ SDMHandle *WindowManager::sdm_open(String name) {
 
 void WindowManager::close(SDMHandle *h) {
     if (!h) return;
-
-    if (sdm) sdm->close(*h);
-
+    sdm.close(*h);
     void *id = h->id_;
     h->id_ = nullptr;
     remove(id);
@@ -63,10 +59,9 @@ void WindowManager::close(SDMHandle *h) {
 }
 
 CDMHandle *WindowManager::cdm_open(String path) {
-    if (!driverletterspace) return nullptr;
 
     auto *h = new CDMHandle{0, 0};
-    const unsigned result = driverletterspace->open(h, path);
+    const unsigned result = driverletterspace.open(h, path);
     if (result != 0) {
         delete h;
         return nullptr;
@@ -80,7 +75,7 @@ void WindowManager::close(CDMHandle *h) {
     if (!h) return;
 
     // 先关文件系统的句柄，再摘链表，否则每次 open 都会泄漏一个 FS 句柄
-    if (driverletterspace) driverletterspace->close(h);
+    driverletterspace.close(h);
 
     void *id = h->id_;
     h->id_ = nullptr;

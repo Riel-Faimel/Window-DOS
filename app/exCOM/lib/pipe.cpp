@@ -41,6 +41,11 @@ int pipe::read(void *buf, unsigned count) {
     return read_block(handle_, buf, count);
 }
 
+int pipe::read_plain(void *buf, unsigned count) {
+    if (!handle_) return -1;
+    return redos::read_plain(handle_, buf, count);
+}
+
 pipe &pipe::operator >> (char &c) {
     while (1) {
         const int n = read(&c, 1);

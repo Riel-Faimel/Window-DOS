@@ -25,6 +25,11 @@ stream_read_int,
 stream_read_plain,
 alloc,
 free,
+screen_open,
+screen_info,
+screen_flush,
+screen_close,
+screen_wait,
 
 };
 

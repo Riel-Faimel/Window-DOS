@@ -94,7 +94,7 @@ void put_clock() {
 #endif
 
 unsigned file_size(CDMHandle *h) {
-    const auto *items = driverletterspace->list(h);
+    const auto *items = driverletterspace.list(h);
     if (!items || !items->size()) return 0;
     return static_cast<unsigned>((*items)[0].size);
 }
@@ -158,7 +158,7 @@ void bench_list(const char *path, unsigned times) {
 
     for (unsigned i = 0; i < times; ++i) {
         const u32 t0 = ticks();
-        const auto *items = driverletterspace->list(h);
+        const auto *items = driverletterspace.list(h);
         const u32 dt = ticks() - t0;
 
         entries = items ? static_cast<unsigned>(items->size()) : 0;
@@ -189,7 +189,7 @@ void bench_read(const char *path, unsigned chunk, unsigned rounds) {
 
         for (unsigned off = 0; off < size; off += chunk) {
             const unsigned n = (size - off < chunk) ? (size - off) : chunk;
-            driverletterspace->read(io_buf, h, off, n);
+            driverletterspace.read(io_buf, h, off, n);
         }
 
         last = ticks() - t0;
@@ -211,7 +211,7 @@ void bench_reopen(const char *path, unsigned times) {
         auto *h = window_manager.cdm_open(String{path});
         if (!h) break;
 
-        if (driverletterspace->read(&one, h, 0, 1) == 1) ++ok;
+        if (driverletterspace.read(&one, h, 0, 1) == 1) ++ok;
         window_manager.close(h);
     }
 
@@ -235,7 +235,7 @@ void bench_random(const char *path, unsigned times) {
         seed = seed * 1103515245u + 12345u;
         const unsigned off = (seed >> 8) % size;
         const unsigned n = (size - off < 64) ? (size - off) : 64;
-        driverletterspace->read(io_buf, h, off, n);
+        driverletterspace.read(io_buf, h, off, n);
     }
     const u32 dt = ticks() - t0;
 
@@ -256,11 +256,11 @@ void bench_drop(const char *path) {
 
     for (unsigned off = 0; off < size; off += step) {
         const unsigned n = (size - off < step) ? (size - off) : step;
-        driverletterspace->read(io_buf, h, off, n);
+        driverletterspace.read(io_buf, h, off, n);
     }
 
     u32 t0 = ticks();
-    const size_t dropped = driverletterspace->drop(0x1000);
+    const size_t dropped = driverletterspace.drop(0x1000);
     const u32 dt = ticks() - t0;
 
     kout << "[PERF] drop " << static_cast<unsigned>(dropped) << "B ";
@@ -269,7 +269,7 @@ void bench_drop(const char *path) {
     t0 = ticks();
     for (unsigned off = 0; off < size; off += step) {
         const unsigned n = (size - off < step) ? (size - off) : step;
-        driverletterspace->read(io_buf, h, off, n);
+        driverletterspace.read(io_buf, h, off, n);
     }
     const u32 dt2 = ticks() - t0;
 
@@ -292,7 +292,7 @@ void bench_verify(const char *path) {
 
     for (unsigned off = 0; off < size; off += 0x400) {
         const unsigned n = (size - off < 0x400) ? (size - off) : 0x400;
-        const unsigned got = driverletterspace->read(io_buf, h, off, n);
+        const unsigned got = driverletterspace.read(io_buf, h, off, n);
 
         for (unsigned i = 0; i < got; ++i)
             sum = sum * 31u + static_cast<u8>(io_buf[i]);

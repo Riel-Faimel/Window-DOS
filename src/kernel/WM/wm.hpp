@@ -11,6 +11,7 @@ class WinHandle;
 
 class WindowManager {
     friend class WinHandle;
+    friend class ScreenManager;
 
     struct SyscallEntry {
         SyscallHandler *strategy;

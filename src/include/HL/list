@@ -152,7 +152,7 @@ protected:
 
 public:
     // --- 构造 / 析构 / 拷贝 / 移动 -------------------------------------
-    list() = default;
+    list() noexcept = default;
 
     // 变参构造：按顺序把每个实参 append 进来
     //   rtl::list<int> l(1, 2, 3);
