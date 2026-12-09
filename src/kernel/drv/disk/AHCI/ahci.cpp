@@ -7,7 +7,7 @@ InsideModuleRecord PDevDrv head {
     ProgIFIndex::PCI_AHCI,
     pds::DeviceInfo::ClassType::storage,
     [](pds::DeviceInfo *info) -> DeviceDriver *{
-        return new ATAdev::SATA_control{*info};
+        return new SATA_control{*info};
     }
 };
 
@@ -496,9 +496,7 @@ void SATA_control::off() {
 SATA::SATA(const PhysicalDiskInfo &diskinfo_, const SATA_control &ctl_, DeviceIndex port_):
 diskinfo{diskinfo_}, ctl{ctl_}, port{port_} {}
 
-void SATA::check() {
-    // 端口在线状态由控制器在 work() 时确认；热插拔未支持。
-}
+void SATA::check() {}
 
 HotFunc unsigned SATA::read(void *buf, unsigned lba, unsigned lbah, unsigned count) {
     if (!buf || !count) return (unsigned)-1;

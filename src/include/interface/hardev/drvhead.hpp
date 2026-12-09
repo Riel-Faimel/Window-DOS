@@ -7,6 +7,7 @@
 #include <interface/wm/syscall.hpp>
 #include <interface/knlobj/knlobj.hpp>
 #include <interface/knlobj/converter.hpp>
+#include <interface/exe_resolv.hpp>
 
 #define InsideModuleRecord constinit static __attribute__((used, section(".insidemods"), aligned(1)))
 
@@ -19,6 +20,7 @@ struct ModHead {
         SrvDev,
         EnumerMod,
         SyscallMod,
+        FPLMod,
     } mod_type;
 
     constexpr ModHead(ModType type): magic{'K', 'M', 'H', 'M'}, mod_type{type} {}
@@ -61,6 +63,12 @@ struct SyscallMod : public ModHead {
 
     constexpr SyscallMod(u32 intid, SyscallHandler *(*create_)()):
     ModHead{ModType::SyscallMod}, interrupt_index{intid}, create{create_} {}
+};
+struct FPLMod : public ModHead {
+    FormParserLoader *(*create)();
+public:
+    constexpr FPLMod(FormParserLoader *(*create_)()):
+    ModHead{ModType::FPLMod}, create{create_} {}
 };
 #pragma pack(pop)
 

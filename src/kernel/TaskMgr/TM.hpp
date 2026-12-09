@@ -29,7 +29,7 @@ enum class FexecExceptionCode : u8 {
 
 class TaskManager {
     class MainLoader {
-        rtl::array<ExecLoader *> loader_l;
+        rtl::array<FormParserLoader *> loader_l;
     public:
         enum class ExceptionCode {
             NoError,
@@ -38,19 +38,20 @@ class TaskManager {
 
             NoMemory,
         };
-        MainLoader();
+        MainLoader() = default;
         rtl::pair<ExceptionCode, void *> load(CDMHandle *);
-        void append(ExecLoader *);
+        void append(FormParserLoader *);
     } mainloader;
 
     rtl::list<PCB> pcb_l;
 public:
-    TaskManager();
+    TaskManager() = default;
 
+    void append(FormParserLoader *);
     FexecExceptionCode exec(String, size_t, void *, PCB *parent = nullptr);
     void exit(u32 id, u32 code);
 };
 
-extern TaskManager *taskmgr;
+extern TaskManager taskmgr;
 
 #endif

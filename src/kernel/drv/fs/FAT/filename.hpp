@@ -1,18 +1,53 @@
+#pragma once
+
+#include <global/type.hpp>
+#include "fat_struc.hpp"
+
 namespace {
 
 class _83Name {
     char m_raw[11];
     bool m_ok = false;
+    u8 m_nt = 0;
+
+    static bool illegal(u8 c) {
+        if (c < 0x20 || c == ' ') return true;
+        switch (c) {
+        case '"': case '*': case '+': case ',': case '/': case ':':
+        case ';': case '<': case '=': case '>': case '?': case '[':
+        case '\\': case ']': case '|':
+            return true;
+        default:
+            return false;
+        }
+    }
+    static char upper(char c) {
+        if (c >= 'a' && c <= 'z') return static_cast<char>(c - 'a' + 'A');
+        return c;
+    }
+    static char mapped(char c) {
+        return static_cast<u8>(c) == 0x05 ? static_cast<char>(0xE5) : c;
+    }
 
 public:
     _83Name() {
         for (unsigned i = 0; i < 11; ++i) m_raw[i] = ' ';
     }
 
-    explicit _83Name(const DIR *e) {
-        m_ok = true;
+    explicit _83Name(const DIR *e, bool apply_nt = false) {
         for (unsigned i = 0; i < 8; ++i) m_raw[i] = e->_8_3FN.name[i];
         for (unsigned i = 0; i < 3; ++i) m_raw[8 + i] = e->_8_3FN.ext[i];
+        if (apply_nt) {
+            if (e->_8_3FN.re_ & 0x08)
+                for (unsigned i = 0; i < 8; ++i)
+                    if (m_raw[i] >= 'A' && m_raw[i] <= 'Z')
+                        m_raw[i] = static_cast<char>(m_raw[i] - 'A' + 'a');
+            if (e->_8_3FN.re_ & 0x10)
+                for (unsigned i = 8; i < 11; ++i)
+                    if (m_raw[i] >= 'A' && m_raw[i] <= 'Z')
+                        m_raw[i] = static_cast<char>(m_raw[i] - 'A' + 'a');
+        }
+        m_ok = true;
     }
 
     explicit _83Name(const String &text) {
@@ -20,31 +55,46 @@ public:
 
         const char *s = text.c_str();
         const unsigned n = text.length();
+        if (n == 0) return;
 
         unsigned dot = n;
-        for (unsigned i = 0; i < n; ++i) if (s[i] == '.') dot = i;
+        unsigned dots = 0;
+        for (unsigned i = 0; i < n; ++i)
+            if (s[i] == '.') { dot = i; ++dots; }
+        if (dots > 1) return;
+        if (dot == 0) return;
 
-        unsigned k = 0;
-        for (unsigned i = 0; i < n; ++i) {
-            if (i == dot) { k = 8; continue; }
+        const unsigned base_len = (dot == n) ? n : dot;
+        const unsigned ext_len  = (dot == n) ? 0 : n - dot - 1;
+        if (base_len == 0 || base_len > 8 || ext_len > 3) return;
 
-            char c = s[i];
-            if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-            if (c == ' ' || c == '.' || c == '\\' || c == ':' || c == '*' || c == '?') return;
+        bool base_lower = false, base_upper = false;
+        bool ext_lower = false, ext_upper = false;
 
-            if (i < dot) {
-                if (k >= 8) continue;
-            } else {
-                if (k >= 11) break;
-            }
-            m_raw[k++] = c;
+        for (unsigned i = 0; i < base_len; ++i) {
+            const u8 c = static_cast<u8>(s[i]);
+            if (illegal(c)) return;
+            if (c >= 'a' && c <= 'z') base_lower = true;
+            if (c >= 'A' && c <= 'Z') base_upper = true;
+            m_raw[i] = upper(static_cast<char>(c));
+        }
+        for (unsigned i = 0; i < ext_len; ++i) {
+            const u8 c = static_cast<u8>(s[dot + 1 + i]);
+            if (illegal(c)) return;
+            if (c >= 'a' && c <= 'z') ext_lower = true;
+            if (c >= 'A' && c <= 'Z') ext_upper = true;
+            m_raw[8 + i] = upper(static_cast<char>(c));
         }
 
-        m_ok = m_raw[0] != ' ';
+        if (ext_len && ext_lower && !ext_upper) m_nt |= 0x10;
+        if (base_lower && !base_upper) m_nt |= 0x08;
+        if (static_cast<u8>(m_raw[0]) == 0xE5) m_raw[0] = static_cast<char>(0x05);
+        m_ok = true;
     }
 
     bool valid() const { return m_ok; }
     const char *raw() const { return m_raw; }
+    u8 nt_flags() const { return m_nt; }
 
     u8 checksum() const {
         u8 sum = 0;
@@ -54,11 +104,10 @@ public:
     }
 
     bool operator==(const _83Name &other) const {
+        if (!m_ok || !other.m_ok) return false;
         for (unsigned i = 0; i < 11; ++i) {
-            char a = m_raw[i];
-            char b = other.m_raw[i];
-            if (a >= 'a' && a <= 'z') a = static_cast<char>(a - 'a' + 'A');
-            if (b >= 'a' && b <= 'z') b = static_cast<char>(b - 'a' + 'A');
+            char a = upper(mapped(m_raw[i]));
+            char b = upper(mapped(other.m_raw[i]));
             if (a != b) return false;
         }
         return true;
@@ -71,17 +120,54 @@ public:
 
         for (unsigned i = 0; i < 8; ++i) {
             if (m_raw[i] == ' ') break;
-            text[n++] = m_raw[i];
+            text[n++] = mapped(m_raw[i]);
         }
         if (m_raw[8] != ' ') {
             text[n++] = '.';
             for (unsigned i = 8; i < 11; ++i) {
                 if (m_raw[i] == ' ') break;
-                text[n++] = m_raw[i];
+                text[n++] = mapped(m_raw[i]);
             }
         }
 
         return String{text, n};
+    }
+};
+
+class Path {
+    String m_text;
+    String m_seg;
+    bool m_more = false;
+
+    void advance() {
+        const char *s = m_text.c_str();
+        unsigned i = 0;
+        const unsigned n = m_text.length();
+        while (i < n && s[i] == '\\') ++i;
+        if (i >= n) {
+            m_text = {};
+            m_seg = {};
+            m_more = false;
+            return;
+        }
+        const unsigned start = i;
+        while (i < n && s[i] != '\\') ++i;
+        m_seg = String(const_cast<char *>(s + start), i - start);
+        m_text = (i < n) ? m_text.substr(static_cast<int>(i + 1)) : String{};
+        m_more = true;
+    }
+
+public:
+    explicit Path(String text): m_text{rtl::move(text)} { advance(); }
+    Path(const Path &) = delete;
+    Path &operator=(const Path &) = delete;
+
+    operator bool() const { return m_more; }
+    const String &operator*() const { return m_seg; }
+
+    Path &operator++() {
+        advance();
+        return *this;
     }
 };
 

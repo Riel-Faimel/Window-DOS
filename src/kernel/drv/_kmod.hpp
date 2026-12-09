@@ -1,7 +1,10 @@
 #include "kmod.hpp"
+#include <global/type.hpp>
+#include <exception>
 #include <PDS/pds.hpp>
 #include <KrnlObjMgr/kom.hpp>
-#include <global/type.hpp>
+#include <WM/wm.hpp>
+#include <TaskMgr/TM.hpp>
 
 extern "C" {
     extern ModHead __inside_mods_begin;
@@ -30,8 +33,10 @@ public:
             ModuleTypeBanch(KrnlObj)
             ModuleTypeBanch(EnumerMod)
             ModuleTypeBanch(SyscallMod)
+            ModuleTypeBanch(FPLMod)
             default:{
-                throw 1;
+                using namespace exception;
+                throw KMod{KMod::UnknownRecordType};
             } break;
             
             #undef ModuleTypeBanch

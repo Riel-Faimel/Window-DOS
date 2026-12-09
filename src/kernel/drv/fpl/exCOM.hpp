@@ -4,7 +4,7 @@
 #include <global/type.hpp>
 #include <interface/exe_resolv.hpp>
 
-class exCOM : public ExecLoader {
+class exCOM : public FormParserLoader {
     CDMHandle *win;
     #pragma pack(push, 1)
     struct Header {
@@ -22,7 +22,7 @@ class exCOM : public ExecLoader {
     #pragma pack(pop)
 public:
     exCOM(){}
-    bool execable(CDMHandle *) override;
+    bool parseloadable(CDMHandle *) override;
 
     void load() override;
 

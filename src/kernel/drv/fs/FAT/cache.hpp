@@ -1,3 +1,5 @@
+#pragma once
+
 #include <global/type.hpp>
 #include <HL/list>
 #include <HL/utility>
@@ -6,7 +8,7 @@ namespace {
 
 struct CacheObj {
     u32 sector;
-    u8 data[512];
+    u8 data[4096];
     bool dirty;
 };
 
@@ -14,7 +16,8 @@ template<typename T>
 class SectorCache {
     rtl::list<CacheObj> m_cache;
     size_t m_max = 8;
-    
+    unsigned m_sector_size = 512;
+
     CacheObj* find(u32 sector) {
         for (auto& e : m_cache) if (e.sector == sector) return &e;
         return nullptr;
@@ -72,6 +75,11 @@ protected:
         return n;
     }
     void set_max_cache(size_t max) { m_max = max; }
+    void set_sector_size(unsigned bytes) {
+        if (bytes == 512 || bytes == 1024 || bytes == 2048 || bytes == 4096)
+            m_sector_size = bytes;
+    }
+    size_t sector_bytes() const { return m_sector_size; }
 };
 
 template<typename T>
@@ -79,12 +87,14 @@ class SectorView : public SectorCache<T> {
     using SectorCache<T>::sector;
     using SectorCache<T>::invalidate;
     using SectorCache<T>::set_max_cache;
+    using SectorCache<T>::set_sector_size;
+    using SectorCache<T>::sector_bytes;
 
-    size_t sector_start;
-    size_t sector_count;
+    size_t sector_start = 0;
+    size_t sector_count = 0;
 
-    u32 sector_at (size_t offset) {
-        return offset / 512u + sector_start;
+    u32 sector_at(size_t offset) {
+        return static_cast<u32>(offset / sector_bytes() + sector_start);
     }
     rtl::pair<u8 *, bool> ptr_of(size_t offset, bool dirty) {
         auto sec = sector_at(offset);
@@ -93,7 +103,7 @@ class SectorView : public SectorCache<T> {
         u8 *p = sector(sec, dirty);
         if (!p) return {nullptr, true};
 
-        return {p + offset % 512u, false};
+        return {p + offset % sector_bytes(), false};
     }
 protected:
     rtl::pair<u8 *, bool>ptr(size_t offset) { return ptr_of(offset, false); }
@@ -101,9 +111,10 @@ protected:
 protected:
     SectorView(): SectorCache<T>{} {}
 
-    void init(size_t start, size_t count, size_t max_cache = 4) {
+    void init(size_t start, size_t count, unsigned bytes_per_sector, size_t max_cache = 4) {
         sector_start = start;
         sector_count = count;
+        set_sector_size(bytes_per_sector);
         set_max_cache(max_cache);
     }
     rtl::pair<u8, bool> get(size_t offset) {

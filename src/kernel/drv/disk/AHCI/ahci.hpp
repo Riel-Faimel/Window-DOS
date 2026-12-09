@@ -13,7 +13,9 @@
 #include <mdk/manager>
 #include <drv/bus/PCI/pci.hpp>
 
-namespace ATAdev {
+namespace {
+
+using namespace ATAdev;
 
 class SATA_control final : public ATADiskControl, public DeviceDriver {
 public:

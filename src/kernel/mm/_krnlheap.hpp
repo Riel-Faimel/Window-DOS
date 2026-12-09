@@ -6,6 +6,7 @@
 #include <HL/utility>
 #include <HL/pointer>
 #include <exception>
+#include <stdio>
 
 namespace {
 

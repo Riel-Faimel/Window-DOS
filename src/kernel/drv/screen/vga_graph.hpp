@@ -13,6 +13,9 @@ struct PCI_device_config;
  * DAC），完全不碰 CRTC：沿用固件已经设好的文本模式行/场时序，把字符单元
  * 从 9 dot 切成 8 dot，于是同一套 CRTC 计数变成 640x400 像素。
  */
+
+namespace {
+    
 class VGA_graph final : public DeviceDriver {
     PCI_device_config *cfg = nullptr;
 public:
@@ -20,5 +23,7 @@ public:
     void work() override;
     void off() override;
 };
+
+} // namespace 
 
 #endif

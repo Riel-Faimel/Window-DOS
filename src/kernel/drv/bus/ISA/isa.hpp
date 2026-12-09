@@ -9,6 +9,8 @@ struct ISA_PS2_Config {
     u8 controller_config;
 };
 
+namespace {
+    
 class ISA_space : public Enumerator {
     class PS2 {
     public:
@@ -33,5 +35,6 @@ public:
     void set_mod(void *) override {}
 };
 
+} // namespace 
 
 #endif

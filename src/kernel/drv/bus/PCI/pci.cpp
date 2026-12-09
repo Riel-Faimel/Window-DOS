@@ -1,9 +1,7 @@
 #pragma GCC optimize("Os")
 #include "_pci.hpp"
 
-InsideModuleRecord EnumerMod head {
-    []() -> Enumerator *{ return new PCI_space{}; }
-};
+InsideModuleRecord EnumerMod head { []() -> Enumerator *{ return new PCI_space{}; } };
 
 pds::DeviceInfo *PCI_space::construc(PCI_device_config &pcf, PCI_space *enumer) {
     auto re = new pds::DeviceInfo{

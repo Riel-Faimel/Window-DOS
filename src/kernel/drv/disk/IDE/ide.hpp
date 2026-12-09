@@ -11,7 +11,9 @@
 #include <stdio>
 #include <mdk/manager>
 
-namespace ATAdev {
+namespace {
+
+using namespace ATAdev;
 
 class IDE_control final : public ATADiskControl, public DeviceDriver {
 	DetectTable act(const ActionTable &at) const override final;

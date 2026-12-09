@@ -4,7 +4,7 @@
 InsideModuleRecord PDevDrv head {
     ProgIFIndex::PCI_IDE,
     pds::DeviceInfo::ClassType::storage,
-    [](pds::DeviceInfo *) -> DeviceDriver *{ return new ATAdev::IDE_control{}; }
+    [](pds::DeviceInfo *) -> DeviceDriver *{ return new IDE_control{}; }
 };
 
 namespace {
@@ -31,8 +31,6 @@ void DiskInfoPrint(PhysicalDiskInfo *diskinfo) {
     kout << " Mode\n";
 }
 } // namespace 
-
-namespace ATAdev {
 
 IDE_control::IDE_control() {
     interrupt_distributor.reg_irq(&when_PATA_Master_cut_handler, IRQ::ATA_Master);
@@ -271,5 +269,3 @@ rtl::pair<u16, u8> IDE_control::diskID2chan_dev(DeviceIndex device_index) {
         (static_cast<u8>(device_index) & 1u)?(u8)0b10110000:(u8)0b10100000
     };
 }
-    
-} // namespace ATAdev 

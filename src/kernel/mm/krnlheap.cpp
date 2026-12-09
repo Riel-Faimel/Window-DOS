@@ -6,7 +6,7 @@ using namespace mem;
 KernelHeap::KernelHeap(): KernelHeapFormat{} {}
 
 KernelHeapFormat::KernelHeapFormat(){
-    auto pkg = memorymanager.alloc({}, 4096u*4096u, {.ring = 0});
+    auto pkg = memorymanager.alloc({}, 4096u*4096u, {.ring = 0, .write = 1});
     format(pkg);
 }
 KernelHeapFormat::SubZone *KernelHeapFormat::createzone(u32 level) {
@@ -34,10 +34,10 @@ KernelHeapFormat::SubZone *KernelHeapFormat::createzone(u32 level) {
     }
     // not found
     PageNum pages{512u};
-    void *base = memorymanager.alloc({}, 512u * 4096u, {.ring = 0});
+    void *base = memorymanager.alloc({}, 512u * 4096u, {.ring = 0, .write = 1});
     if (!base) {
         pages = PageNum{2u};
-        base = memorymanager.alloc({}, 2u * 4096u, {.ring = 0});
+        base = memorymanager.alloc({}, 2u * 4096u, {.ring = 0, .write = 1});
     }
     if (!base) return nullptr;
     auto page = include(PagePackage{Address{base}, pages});
@@ -278,7 +278,7 @@ HotFunc void *KernelHeap::alloc(size_t size) {
         const PageNum pages{
             static_cast<u64>(static_cast<u64>(need) + 4095u) / 4096u
         };
-        void *base = memorymanager.alloc({}, need, {.ring = 0});
+        void *base = memorymanager.alloc({}, need, {.ring = 0, .write = 1});
         if (!base) return nullptr;
 
         auto box = Pointer<ObjHeader>{static_cast<ObjHeader *>(base)};
@@ -378,15 +378,6 @@ void *operator new[](size_t size) { return heap.alloc(size); }
 void operator delete[](void *ptr) { return heap.dlloc(ptr); }
 void operator delete[](void *ptr, size_t size) { return heap.dlloc(ptr, size); }
 
-/**
- * 扩展对齐分配（编译器为 alignas(N) 且 N > 默认对齐的类型自动选择这一组）。
- *
- * heap 的 payload 至少 4 字节对齐（ObjHeader 8 字节，size class 槽位 8 对齐），
- * 所以可以在数据块前面留一个字存 raw 指针：
- *   p - raw >= align_pad      —— 头部落在块内
- *   p + size <= raw + size + align —— 分配 size + align 就够
- * 释放时用存下的 raw 指针，heap 按指针查 zone，不需要 size。
- */
 namespace {
 constexpr size_t align_pad = sizeof(void *);
 

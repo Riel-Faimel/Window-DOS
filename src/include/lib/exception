@@ -51,6 +51,15 @@ public:
     ~MemDie() = default;
 };
 
+class KMod : public Kernel {
+public:
+    enum excode : u32 {
+        UnknownRecordType,
+    } code;
+    KMod(excode code_): Kernel{}, code{code_} {}
+    ~KMod() = default;
+};
+
 } // namespace exception 
 
 #endif

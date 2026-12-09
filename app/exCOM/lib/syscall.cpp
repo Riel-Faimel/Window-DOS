@@ -1,6 +1,9 @@
 #include "syscall.hpp"
+#include "out.hpp"
 
 namespace redos {
+
+bool trace_syscalls = false;
 
 unsigned syscall(unsigned number, unsigned arg0, unsigned arg1, unsigned arg2,
                  unsigned arg3, bool *error) {
@@ -54,48 +57,72 @@ int read_plain(unsigned handle, void *buf, unsigned n) {
 }
 
 unsigned cluster_open(const char *path) {
+    if (trace_syscalls) cout << "[sc] open '" << path << "'\n";
     bool err = false;
     const unsigned h = syscall(
         sys_cluster_open, reinterpret_cast<unsigned>(path), 0, 0, 0, &err);
+    if (trace_syscalls) cout << "[sc] open -> " << h << (err ? " ERR" : "") << '\n';
     return err ? ~0u : h;
 }
 
 void cluster_close(unsigned handle) {
+    if (trace_syscalls) cout << "[sc] close h=" << handle << '\n';
     syscall(sys_cluster_close, handle);
 }
 
 int cluster_read(unsigned handle, void *buf, unsigned byte_offset, unsigned count) {
+    if (trace_syscalls)
+        cout << "[sc] read h=" << handle << " off=" << byte_offset
+             << " n=" << count << '\n';
     bool err = false;
     const unsigned got = syscall(
         sys_cluster_read, handle, reinterpret_cast<unsigned>(buf), byte_offset, count, &err);
+    if (trace_syscalls)
+        cout << "[sc] read -> " << (err ? -1 : static_cast<int>(got)) << '\n';
     return err ? -1 : static_cast<int>(got);
 }
 
 int cluster_write(unsigned handle, const void *buf, unsigned byte_offset, unsigned count) {
+    if (trace_syscalls)
+        cout << "[sc] write h=" << handle << " off=" << byte_offset
+             << " n=" << count << '\n';
     bool err = false;
     const unsigned put = syscall(
         sys_cluster_write, handle, reinterpret_cast<unsigned>(buf), byte_offset, count, &err);
+    if (trace_syscalls)
+        cout << "[sc] write -> " << (err ? -1 : static_cast<int>(put)) << '\n';
     return err ? -1 : static_cast<int>(put);
 }
 
 int cluster_list(unsigned handle, void *out, unsigned bytes) {
+    if (trace_syscalls)
+        cout << "[sc] list h=" << handle << " bytes=" << bytes << '\n';
     bool err = false;
     const unsigned n = syscall(
         sys_cluster_list, handle, reinterpret_cast<unsigned>(out), bytes, 0, &err);
+    if (trace_syscalls)
+        cout << "[sc] list -> " << (err ? -1 : static_cast<int>(n)) << '\n';
     return err ? -1 : static_cast<int>(n);
 }
 
 int cluster_create(const char *path, unsigned attr) {
+    if (trace_syscalls)
+        cout << "[sc] create '" << path << "' attr=" << attr << '\n';
     bool err = false;
     const unsigned re = syscall(
         sys_cluster_create, reinterpret_cast<unsigned>(path), attr, 0, 0, &err);
+    if (trace_syscalls)
+        cout << "[sc] create -> " << (err ? -1 : static_cast<int>(re)) << '\n';
     return err ? -1 : static_cast<int>(re);
 }
 
 int cluster_delete(const char *path) {
+    if (trace_syscalls) cout << "[sc] delete '" << path << "'\n";
     bool err = false;
     const unsigned re = syscall(
         sys_cluster_delete, reinterpret_cast<unsigned>(path), 0, 0, 0, &err);
+    if (trace_syscalls)
+        cout << "[sc] delete -> " << (err ? -1 : static_cast<int>(re)) << '\n';
     return err ? -1 : static_cast<int>(re);
 }
 

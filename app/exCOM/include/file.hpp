@@ -23,6 +23,9 @@ public:
     int write(const void *buf, unsigned byte_offset, unsigned count) const;
     int list(void *buf, unsigned bytes) const;
 
+    /** Self entry from list(): file size and raw attribute. */
+    bool stat(unsigned &size, unsigned &attr) const;
+
 private:
     unsigned handle_ = 0;
 };

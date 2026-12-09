@@ -47,6 +47,8 @@ struct PCI_device_config {
 };
 #pragma pack(pop)
 
+namespace {
+    
 class PCI_space : public Enumerator {
     enum class Commmand_bits {
         command_IO_space = 1 << 0,
@@ -89,5 +91,6 @@ public:
     void set_mod(void *cfg) override;
 };
 
+} // namespace 
 
 #endif

@@ -12,7 +12,7 @@
 SYSCALL_ENTRY(renewDOSsyscall, 0x2f, renewDOS_entry, NativeEax)
 
 #define RE_WORKER_STUB(name)                                                \
-    extern "C" __attribute__((naked)) void name##_stub() {                  \
+    __attribute__((naked, used)) static void name##_stub() {                \
         asm volatile (                                                      \
             "popl %%eax\n"                                                  \
             "popl %%ecx\n"                                                  \

@@ -696,10 +696,10 @@ extern "C" void exec_work(ExecCall &c) {
 
     try {
         c.ret = 0;
-        if (!taskmgr || !c.path) {
+        if (!c.path) {
             c.flag |= 1u;
         } else {
-            const FexecExceptionCode code = taskmgr->exec(String{c.path}, c.argc, c.argv, c.caller->pcb);
+            const FexecExceptionCode code = taskmgr.exec(String{c.path}, c.argc, c.argv, c.caller->pcb);
             LocalDebugInfo(kout << "[X" << (int)code << "]";)
             c.ret = static_cast<size_t>(code);
             if (code != FexecExceptionCode::NoException) c.flag |= 1u;

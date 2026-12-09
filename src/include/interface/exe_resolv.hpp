@@ -3,12 +3,12 @@
 
 #include <interface/wm/wh.hpp>
 
-class ExecLoader {
+class FormParserLoader {
 public:
-    virtual bool execable(CDMHandle *) = 0;
+    virtual bool parseloadable(CDMHandle *) = 0;
     virtual void load() = 0;
     virtual void *get_entry_point() const = 0;
-    virtual ~ExecLoader() = default;
+    virtual ~FormParserLoader() = default;
 };
 
 

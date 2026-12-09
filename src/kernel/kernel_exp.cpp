@@ -2,8 +2,6 @@
 
 __attribute__((optimize("O0"), noreturn))
 void LoaderMain(){
-    TaskManager taskmgr;
-
     // init first CPU
     CurruentArchitecture cpu0{};
     cpu0.preempt();
@@ -52,6 +50,17 @@ void LoaderMain(){
         BasicShell bs;
         bs.main();
 #endif
+    } catch (exception::KMod &modex) {
+        using namespace exception;
+        switch (modex.code) {
+        case KMod::UnknownRecordType: {
+            kout << "Bad Record\n";
+        } break;
+        default: {
+            kout << "Unknow KMod Fault\n";
+        } break;
+        }
+        thread::exit();
     } catch (...) {
         kout << "[BOOT] <exception>\n";
         thread::exit();

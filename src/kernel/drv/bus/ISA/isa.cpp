@@ -1,8 +1,6 @@
 #include "_isa.hpp"
 
-InsideModuleRecord EnumerMod head {
-    []() -> Enumerator * { return new ISA_space{}; }
-};
+InsideModuleRecord EnumerMod head { []() -> Enumerator * { return new ISA_space{}; } };
 
 namespace {
 constexpr u16 ps2_cmd = 0x64;

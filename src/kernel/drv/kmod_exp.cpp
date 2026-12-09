@@ -1,5 +1,4 @@
 #include "_kmod.hpp"
-#include <WM/wm.hpp>
 
 KernelModule *kmod = nullptr;
 
@@ -29,7 +28,7 @@ void KernelModule::reg_insmod(ModHead &head) {
             pdevspace.append(drv.progid, drv.device_type, drv.drv_construc);
         } break;
         default: {
-            throw "Bad Module Record";
+            throw exception::KMod{exception::KMod::UnknownRecordType};
         } break;
         }
     } break;
@@ -45,8 +44,12 @@ void KernelModule::reg_insmod(ModHead &head) {
         auto &sysmod = (SyscallMod &)head;
         window_manager.append(sysmod.create(), sysmod.interrupt_index);
     } break;
+    case ModHead::ModType::FPLMod: {
+        auto &fplmod = (FPLMod &)head;
+        taskmgr.append(fplmod.create());
+    } break;
     default: {
-        __builtin_unreachable();
+        throw exception::KMod{exception::KMod::UnknownRecordType};
     } break;
     }
 }

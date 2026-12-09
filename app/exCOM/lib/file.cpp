@@ -57,4 +57,25 @@ int file::list(void *buf, unsigned bytes) const {
     return cluster_list(handle_, buf, bytes);
 }
 
+bool file::stat(unsigned &size, unsigned &attr) const {
+    if (!handle_) return false;
+
+    // A file's list() contains its own entry first; the kernel writes the
+    // full path as that entry's name.  512 is enough for a FAT path plus the
+    // fixed record header and keeps this off the small user stack.
+    alignas(4) unsigned char buf[512];
+    const int total = cluster_list(handle_, buf, sizeof buf);
+    if (total <= 0) return false;
+
+    const auto *e = reinterpret_cast<const cluster_entry *>(buf);
+    if (e->name_len > sizeof buf) return false;
+    const unsigned rec = static_cast<unsigned>(sizeof(cluster_entry)) +
+                         ((e->name_len + 3u) & ~3u);
+    if (rec > sizeof buf) return false;
+
+    size = e->size;
+    attr = e->attr;
+    return true;
+}
+
 }

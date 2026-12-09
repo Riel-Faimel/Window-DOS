@@ -9,6 +9,8 @@ extern "C" {
 #include <global/init.hpp>
 #include <global/macro.hpp>
 #include <startinfo>
+#include <thread>
+#include <exception>
 #include <arch/cpu.hpp>
 #include <id/id.hpp>
 #include <mm/mm.hpp>
@@ -23,5 +25,4 @@ extern "C" {
 #include <svm/svm.hpp>
 #include <basicshell/bs.hpp>
 #include <WM/wm.hpp>
-#include <thread>
 #include <perf/perftest.hpp>

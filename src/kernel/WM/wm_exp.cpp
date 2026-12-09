@@ -1,6 +1,4 @@
 #include "_wm.hpp"
-#include <SrvDevMgr/SDM.hpp>
-#include <SrvDevMgr/DLS.hpp>
 
 WindowManager window_manager;
 

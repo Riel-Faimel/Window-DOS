@@ -15,11 +15,30 @@ namespace {
 
 using redos::cout;
 
+// The shell passes arguments verbatim.  cc's source/output are normally used
+// from the current B: root, so make the common relative form work.
+const char *fix_path(const char *in, char *out, unsigned cap) {
+    if (!in || !*in) return in;
+    for (const char *q = in; *q; ++q)
+        if (*q == ':') return in;
+
+    unsigned n = 0;
+    if (n + 1 < cap) out[n++] = 'B';
+    if (n + 1 < cap) out[n++] = ':';
+    if (n + 1 < cap) out[n++] = '\\';
+    if (*in == '\\' || *in == '/') ++in;
+    while (*in && n + 1 < cap) out[n++] = *in++;
+    out[n] = '\0';
+    return out;
+}
+
 constexpr unsigned code_base = 0x528;   // 0x500 + 40-byte header
-constexpr unsigned bss_base = 0x10000;
+// The kernel is loaded at 0x10000.  Generated globals must stay below it;
+// putting BSS at 0x10000 made any program with globals overwrite the kernel.
+constexpr unsigned bss_base = 0x8000;
 constexpr unsigned max_code = bss_base - code_base;
 
-unsigned char code[max_code];
+unsigned char *code = nullptr;
 unsigned code_len = 0;
 unsigned bss_used = 0;
 bool failed = false;
@@ -62,6 +81,7 @@ unsigned fixup_count = 0;
 
 /* ---- tokenizer ------------------------------------------------------ */
 
+char *storage = nullptr;
 const char *source = nullptr;
 const char *cur = nullptr;
 unsigned line_no = 1;
@@ -620,15 +640,22 @@ bool read_source(const char *path) {
         return false;
     }
 
-    char buf[256];
-    const int total = f.list(buf, sizeof buf);
-    if (total <= 0) { f.close(); cout << "[cc] not a file\n"; return false; }
-
-    const auto *self = reinterpret_cast<const redos::cluster_entry *>(buf);
-    unsigned size = self->size;
+    unsigned size = 0;
+    unsigned attr = 0;
+    if (!f.stat(size, attr) || (attr & redos::attr_directory)) {
+        f.close();
+        cout << "[cc] not a file\n";
+        return false;
+    }
     if (size > 60000) { f.close(); cout << "[cc] source too large\n"; return false; }
 
-    static char storage[60001];
+    storage = static_cast<char *>(redos::alloc(60001));
+    if (!storage) {
+        f.close();
+        cout << "[cc] out of source memory\n";
+        return false;
+    }
+
     unsigned done = 0;
     while (done < size) {
         const int got = f.read(storage + done, done, size - done);
@@ -638,6 +665,8 @@ bool read_source(const char *path) {
     storage[done] = '\0';
     if (done != size) {
         f.close();
+        redos::free(storage);
+        storage = nullptr;
         cout << "[cc] short read: got " << done << " of " << size << " bytes\n";
         return false;
     }
@@ -655,7 +684,20 @@ int main(unsigned argc, char **argv) {
         return 1;
     }
 
-    if (!read_source(argv[0])) return 1;
+    char src_path[320];
+    char dst_path[320];
+    const char *src = fix_path(argv[0], src_path, sizeof src_path);
+    const char *dst = fix_path(argv[1], dst_path, sizeof dst_path);
+
+    if (!read_source(src)) return 1;
+
+    code = static_cast<unsigned char *>(redos::alloc(max_code));
+    if (!code) {
+        cout << "[cc] out of code memory\n";
+        redos::free(storage);
+        storage = nullptr;
+        return 1;
+    }
 
     // _start: call main (main follows immediately), then exit.
     emit8(0xE8); emit32(2);
@@ -724,9 +766,14 @@ int main(unsigned argc, char **argv) {
         return 1;
     }
 
-    if (!write_output(argv[1])) return 1;
+    if (!write_output(dst)) return 1;
 
     cout << "[cc] " << code_len << " bytes code, " << bss_used << " bytes bss -> "
-         << argv[1] << '\n';
+         << dst << '\n';
+
+    redos::free(code);
+    code = nullptr;
+    redos::free(storage);
+    storage = nullptr;
     return 0;
 }

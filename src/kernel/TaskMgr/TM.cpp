@@ -1,6 +1,6 @@
 #include "_TM.hpp"
 
-TaskManager *taskmgr;
+TaskManager taskmgr;
 
 void caller(size_t n, void *v) {
     void *start_point = *(void **)v;
@@ -17,19 +17,18 @@ void caller(size_t n, void *v) {
     );
 }
 
-TaskManager::MainLoader::MainLoader(): loader_l{} {}
-
 rtl::pair<TaskManager::MainLoader::ExceptionCode, void *> 
 TaskManager::MainLoader::load(CDMHandle *win) {
-    if (loader_l.get_size() == 0) loader_l.append(new exCOM);
-
     for (auto el : loader_l) {
-        if (!el->execable(win)) continue;
+        if (!el->parseloadable(win)) continue;
 
         try {
             el->load();
         } catch (const exception::MemDie &) {
             return {TaskManager::MainLoader::ExceptionCode::NoMemory, nullptr};
+        } catch (int code) {
+            kout << "[TM] <exception> MZ load failed: " << code << '\n';
+            return {TaskManager::MainLoader::ExceptionCode::UnknowFormat, nullptr};
         }
 
         return {TaskManager::MainLoader::ExceptionCode::NoError, el->get_entry_point()};
@@ -37,10 +36,9 @@ TaskManager::MainLoader::load(CDMHandle *win) {
     return {TaskManager::MainLoader::ExceptionCode::UnknowFormat, nullptr};
 }
 
-void TaskManager::MainLoader::append(ExecLoader *el) { loader_l.append(el); }
+void TaskManager::MainLoader::append(FormParserLoader *el) { loader_l.append(el); }
 
-
-TaskManager::TaskManager():mainloader{}, pcb_l{} { taskmgr = this; }
+void TaskManager::append(FormParserLoader *fpl) { mainloader.append(fpl); }
 
 namespace {
 constexpr unsigned arg_window = 0x40000000;

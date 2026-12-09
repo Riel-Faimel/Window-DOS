@@ -5,6 +5,7 @@
 #include <id/id.hpp>
 #include <mm/phy.hpp>
 #include <mm/imm.hpp>
+#include <mm/mm.hpp>
 #include <multiCE/Multi-Channel_exec.hpp>
 #include <SrvDevMgr/SDM.hpp>
 #include <SrvDevMgr/DLS.hpp>

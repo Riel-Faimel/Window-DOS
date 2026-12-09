@@ -13,6 +13,7 @@ void GlobalExceptionHandler::terminate(
         ;
     } break;
     }
+    thread::exit();
 }
 
 void terminate(__cxa_exception *head, void *exception) {

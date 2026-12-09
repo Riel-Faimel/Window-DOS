@@ -14,12 +14,10 @@ constexpr unsigned max_file = 512 * 1024;
 constexpr unsigned max_rows = 64;
 
 unsigned file_size(redos::file &f) {
-    char buf[256];
-    const int total = f.list(buf, sizeof buf);
-    if (total <= 0) return 0;
-
-    const auto *e = reinterpret_cast<const redos::cluster_entry *>(buf);
-    return e->size;
+    unsigned size = 0;
+    unsigned attr = 0;
+    if (!f.stat(size, attr) || (attr & redos::attr_directory)) return 0;
+    return size;
 }
 
 class pager {

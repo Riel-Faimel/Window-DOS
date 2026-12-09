@@ -1,3 +1,5 @@
+#pragma once
+
 #include <global/type.hpp>
 #include <String>
 
@@ -11,7 +13,7 @@ struct attribute_choice {
     u8 archive : 1 = 0;
     u8 reserve : 2 = 0;
 
-    operator u8 () {
+    operator u8 () const {
         return static_cast<u8>(
             read_only | (hidden << 1) | 
             (system << 2) | (volume_ID << 3) | 
@@ -111,6 +113,8 @@ union DIR{
 };
 #pragma pack(pop)
 
+static_assert(sizeof(BPB) == 512, "FAT BPB must be one 512-byte boot sector");
+static_assert(sizeof(DIR) == 32, "FAT directory entry must be 32 bytes");
 
 enum class DirResolvException {
     // done

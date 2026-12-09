@@ -7,6 +7,7 @@ include $(SRC_DIR)kernel/drv/bus/USB/usb.mk
 include $(SRC_DIR)kernel/drv/bus/ISA/isa.mk
 include $(SRC_DIR)kernel/drv/ps2/ps2.mk
 include $(SRC_DIR)kernel/drv/syscall/syscall.mk
+include $(SRC_DIR)kernel/drv/fpl/fpl.mk
 
 $(BUILD_DIR)kernel/drv/kmod.o: $(SRC_DIR)kernel/drv/kmod_exp.cpp
 

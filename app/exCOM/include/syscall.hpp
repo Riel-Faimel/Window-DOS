@@ -3,6 +3,9 @@
 
 namespace redos {
 
+/** Set by a diagnostic app (asm) to trace cluster syscalls. */
+extern bool trace_syscalls;
+
 /** 与 kernel 的 interface/syscall/re.hpp 编号一致。 */
 enum syscall_id : unsigned {
     sys_print = 0x01,

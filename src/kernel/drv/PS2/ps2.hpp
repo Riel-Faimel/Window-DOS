@@ -19,4 +19,5 @@ public:
     void work() override;
     void off() override;
 };
+
 #endif

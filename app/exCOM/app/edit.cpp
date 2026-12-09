@@ -16,12 +16,11 @@ unsigned file_size(const char *path) {
     redos::file f;
     if (!f.open(path)) return ~0u;
 
-    char buf[256];
-    const int total = f.list(buf, sizeof buf);
-    f.close();
-    if (total <= 0) return ~0u;
+    unsigned size = 0;
+    unsigned attr = 0;
+    if (!f.stat(size, attr) || (attr & redos::attr_directory)) return ~0u;
 
-    return reinterpret_cast<const redos::cluster_entry *>(buf)->size;
+    return size;
 }
 
 bool write_file(const char *path, const char *data, unsigned len) {
@@ -40,6 +39,19 @@ bool write_file(const char *path, const char *data, unsigned len) {
 
     f.close();
     return true;
+}
+
+bool same_path(const char *a, const char *b) {
+    while (*a && *b) {
+        char ca = *a++;
+        char cb = *b++;
+        if (ca == '/') ca = '\\';
+        if (cb == '/') cb = '\\';
+        if (ca >= 'a' && ca <= 'z') ca = static_cast<char>(ca - 'a' + 'A');
+        if (cb >= 'a' && cb <= 'z') cb = static_cast<char>(cb - 'a' + 'A');
+        if (ca != cb) return false;
+    }
+    return !*a && !*b;
 }
 
 class editor {
@@ -64,7 +76,7 @@ private:
 
     bool load();
     bool save();
-    void build_temp(char *out, unsigned out_cap) const;
+    void build_temp(char *out, unsigned out_cap, const char *name) const;
     void note(const char *s);
 
     unsigned line_end(unsigned off) const;
@@ -116,24 +128,60 @@ bool editor::load() {
         len += static_cast<unsigned>(got);
     }
     f.close();
+
+    if (len != size) {
+        note("short read");
+        return false;
+    }
     return true;
 }
 
-void editor::build_temp(char *out, unsigned out_cap) const {
+void editor::build_temp(char *out, unsigned out_cap, const char *name) const {
     unsigned dir_end = 0;
     for (unsigned i = 0; path[i]; ++i)
-        if (path[i] == '\\') dir_end = i + 1;
+        if (path[i] == '\\' || path[i] == '/') dir_end = i + 1;
 
     unsigned n = 0;
     for (unsigned i = 0; i < dir_end && n + 1 < out_cap; ++i) out[n++] = path[i];
-    const char name[] = "EDIT.TMP";
     for (unsigned i = 0; name[i] && n + 1 < out_cap; ++i) out[n++] = name[i];
     out[n] = '\0';
 }
 
 bool editor::save() {
-    char temp[96];
-    build_temp(temp, sizeof temp);
+    char temp[320];
+    char temp_name[16];
+
+    // Never let the temp file alias the file being saved: if path is
+    // EDIT.TMP, the final cleanup would delete the file just written.
+    unsigned seq = 0;
+    for (;;) {
+        if (!seq) {
+            static const char base_name[] = "EDIT.TMP";
+            for (unsigned i = 0; i < sizeof temp_name; ++i) temp_name[i] = '\0';
+            for (unsigned i = 0; base_name[i] && i + 1 < sizeof temp_name; ++i)
+                temp_name[i] = base_name[i];
+        } else {
+            temp_name[0] = 'E';
+            temp_name[1] = 'D';
+            temp_name[2] = 'I';
+            temp_name[3] = 'T';
+            temp_name[4] = static_cast<char>('0' + seq);
+            temp_name[5] = '.';
+            temp_name[6] = 'T';
+            temp_name[7] = 'M';
+            temp_name[8] = 'P';
+            temp_name[9] = '\0';
+        }
+
+        build_temp(temp, sizeof temp, temp_name);
+        if (!same_path(temp, path)) break;
+
+        if (seq == 9) {
+            note("no temp name");
+            return false;
+        }
+        ++seq;
+    }
 
     redos::cluster_delete(temp);
     if (redos::cluster_create(temp, 0) != 0) {
