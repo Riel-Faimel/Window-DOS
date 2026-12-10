@@ -1,4 +1,5 @@
-#pragma once
+#ifndef __include_global_memory_hpp
+#define __include_global_memory_hpp
 
 #include "type.hpp"
 #include <compare>
@@ -63,6 +64,7 @@ public:
     constexpr explicit ByteNum(PageNum pages): data{static_cast<u64>(pages) * 4096u} {}
 
     explicit operator u64 () const { return data; }
+    explicit operator size_t () const { if(data.high) return -1; return data.low; }
     explicit operator PageNum () { return PageNum{(data - 4095u) / 4096u}; }
 
     ByteNum operator + (const ByteNum &oth) const { return ByteNum{data + oth.data}; }
@@ -210,3 +212,6 @@ public:
 };
 
 } // namespace mem 
+
+
+#endif

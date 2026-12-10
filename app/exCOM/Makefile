@@ -11,7 +11,7 @@
 
 BUILD ?= .build
 DIST := $(BUILD)/dist
-include config/lib.mk
+include ../config/lib.mk
 
 LD := x86_64-elf-ld
 LDSCRIPT := config/app.ld

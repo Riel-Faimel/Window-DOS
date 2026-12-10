@@ -1,4 +1,5 @@
-#pragma once
+#ifndef __kernel_mm_kernelheap_hpp
+#define __kernel_mm_kernelheap_hpp
 
 #include <global/type.hpp>
 #include <global/memory.hpp>
@@ -148,3 +149,5 @@ struct KernelHeap : public mem::KernelHeapFormat {
 };
 
 extern KernelHeap heap;
+
+#endif

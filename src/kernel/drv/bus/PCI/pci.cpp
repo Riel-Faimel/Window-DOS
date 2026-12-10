@@ -39,6 +39,9 @@ pds::DeviceInfo *PCI_space::construc(PCI_device_config &pcf, PCI_space *enumer) 
     } break;
     case NetworkController: {
         re->cls = pds::DeviceInfo::ClassType::network;
+        // 网络类统一归到 PCI_Network；具体是哪颗 NIC 由驱动在 work() 里
+        // 按 vendor/device 认领（本机同时有有线 10EC:8136 和无线 14E4:4315）。
+        re->progif = ProgIFIndex::PCI_Network;
         switch (pcf.subclass_code){
         case 0x00: {} break;
         default: {} break;

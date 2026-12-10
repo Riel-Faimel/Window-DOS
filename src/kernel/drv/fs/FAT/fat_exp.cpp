@@ -18,13 +18,30 @@ public:
         auto [geo, degree] = FatGeometry::read(ldisk);
         if (degree != MatchDegree::Match) return degree;
 
-        if (geo.kind == FatKind::FAT12)
-            fatfs = new FAT12{ldisk, geo};
-        else if (geo.kind == FatKind::FAT16)
-            fatfs = new FAT16{ldisk, geo};
-        else
-            return MatchDegree::MatchBad;
+        class Pending {
+            Cluster *p = nullptr;
+        public:
+            ~Pending() { delete p; }
+            void reset(Cluster *v) { delete p; p = v; }
+            Cluster *release() { Cluster *v = p; p = nullptr; return v; }
+        } pending;
 
+        try {
+            if (geo.kind == FatKind::FAT12)
+                pending.reset(new FAT12{ldisk, geo});
+            else if (geo.kind == FatKind::FAT16)
+                pending.reset(new FAT16{ldisk, geo});
+            else
+                return MatchDegree::MatchBad;
+        } catch (const exception::FAT16 &e) {
+            if (e.is_model())
+                throw exception::FAT16{e.fault, e.cluster, e.index};
+            return MatchDegree::MatchBad;
+        } catch (const exception::CDMMod &) {
+            return MatchDegree::MatchBad;
+        }
+
+        fatfs = pending.release();
         return MatchDegree::Match;
     }
 
@@ -37,6 +54,7 @@ public:
 
 InsideModuleRecord KrnlObj head_conv { []() -> Converter *{ return new FATconv; } };
 
+/*
 static void format_fat_fs(
     LogicalDisk *part, size_t cluster_size
 ){
@@ -85,7 +103,7 @@ static void format_fat_fs(
 
     unsigned S = cluster_size;
     unsigned T = info->su_num; // total sectors
-    unsigned R, F/*, D, C*/; // Reserved, FAT, DataStart, ClusterNum
+    unsigned R, F, D, C; // Reserved, FAT, DataStart, ClusterNum
     R = 1;
     F = 1;
     unsigned F_ = F;
@@ -131,3 +149,4 @@ static void format_fat_fs(
     }
     return;
 }
+*/

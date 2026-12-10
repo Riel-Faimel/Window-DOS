@@ -84,8 +84,6 @@ class SATA final : public PhysicalDisk {
     PhysicalDiskInfo diskinfo;
     const SATA_control &ctl;
     DeviceIndex port;
-
-    void check();
 public:
     SATA(const PhysicalDiskInfo &diskinfo_, const SATA_control &ctl_, DeviceIndex port_);
 

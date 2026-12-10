@@ -37,7 +37,7 @@ struct PhysicalPage {
     };
 
     PhysicalPage();
-    ~PhysicalPage();
+    ~PhysicalPage() = default;
 
     address_generator aloc(PageNum page_nums, bool need_continuous = false);
     unsigned dloc(PagePackage mem);

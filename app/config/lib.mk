@@ -1,26 +1,32 @@
-# renew-DOS ECOM user-space library (config).
+# renew-DOS user-space SDK (app/include + app/lib).
 #
-# Compiles include/ + lib/ into $(BUILD)/libredos.a.  Normally included by the
-# exCOM/Makefile; can also be used standalone from the exCOM root:
+# This file is shared by app/exCOM and app/exMZ.  It compiles the shared
+# sources into $(BUILD)/libredos.a under the including application's build
+# directory, so each app tree stays self-contained.
 #
-#   mingw32-make -f config/lib.mk
-#   mingw32-make -f config/lib.mk clean
+# Can also be used standalone from the repository root:
+#
+#   mingw32-make -f app/config/lib.mk
+#   mingw32-make -f app/config/lib.mk clean
 #
 # Override the toolchain if it is not on PATH:
-#   mingw32-make -f config/lib.mk CXX=... AR=...
+#   mingw32-make -f app/config/lib.mk CXX=... AR=...
 
 CXX := x86_64-elf-g++
 AR := x86_64-elf-ar
 
+APP_ROOT ?= $(abspath $(dir $(lastword $(MAKEFILE_LIST)))..)
+
 BUILD ?= .build
 LIB := $(BUILD)/libredos.a
-LIB_SRC := $(wildcard lib/*.cpp)
-LIB_OBJ := $(patsubst lib/%.cpp,$(BUILD)/lib/%.o,$(LIB_SRC))
-HEADERS := $(wildcard include/*.hpp)
+LIB_SRC := $(wildcard $(APP_ROOT)/lib/*.cpp)
+LIB_OBJ := $(patsubst $(APP_ROOT)/lib/%.cpp,$(BUILD)/lib/%.o,$(LIB_SRC))
+HEADERS := $(wildcard $(APP_ROOT)/include/*.hpp)
 
 # Match the kernel's freestanding 32-bit flags.  -mno-sse is deliberate: the
 # kernel does not save SSE state across a context switch.
-CXXFLAGS := -m32 -std=c++20 -Os -ffreestanding -fno-builtin -Iinclude \
+CXXFLAGS := -m32 -std=c++20 -Os -ffreestanding -fno-builtin \
+            -I$(APP_ROOT)/include \
             -fno-exceptions -fno-rtti -fno-threadsafe-statics \
             -fno-use-cxa-atexit -fno-stack-protector \
             -fno-pic -fno-pie -fno-asynchronous-unwind-tables \
@@ -41,7 +47,7 @@ $(BUILD)/lib:
 	@echo [DIR] $@
 	-@mkdir "$(subst /,\,$@)" 2>NUL
 
-$(BUILD)/lib/%.o: lib/%.cpp $(HEADERS) | $(BUILD)/lib
+$(BUILD)/lib/%.o: $(APP_ROOT)/lib/%.cpp $(HEADERS) | $(BUILD)/lib
 	@echo [CXX] $@
 	@$(CXX) $(CXXFLAGS) -c $< -o $@
 

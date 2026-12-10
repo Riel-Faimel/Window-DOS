@@ -15,6 +15,9 @@ void *__dso_handle __asm__("__dso_handle")
 
 extern "C" int __cxa_atexit(void (*)(void *), void *, void *) { return 0; }
 
+/* -fno-use-cxa-atexit makes static locals register through atexit. */
+extern "C" int atexit(void (*)()) { return 0; }
+
 extern "C" __attribute__((used, section(".text"))) void _start() {
     unsigned argc;
     char **argv;

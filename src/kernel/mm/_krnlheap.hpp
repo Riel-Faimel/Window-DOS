@@ -2,15 +2,16 @@
 #include "mm.hpp"
 #include <global/macro.hpp>
 #include <global/new.hpp>
+#include <global/init.hpp>
 #include <HL/generator>
 #include <HL/utility>
 #include <HL/pointer>
 #include <exception>
 #include <stdio>
 
-namespace {
-
 using namespace mem;
+
+namespace {
 
 constexpr size_t MemClusterSize = 4096;
 constexpr u32 SuperBlockMagic = 'R'|'S'<<8|'B'<<16|'M'<<24;

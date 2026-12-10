@@ -10,7 +10,7 @@
 // Supported: int/char globals, main(), assignment, arithmetic, if/else,
 // goto/labels, return.  Code is emitted for 32-bit x86 and wrapped in the
 // 40-byte exCOM header; globals live at BSS_BASE, code starts at 0x528.
-
+char bss[1024];
 namespace {
 
 using redos::cout;

@@ -16,6 +16,7 @@ enum tier : unsigned {
     interrupt = 106,
     physical  = 107,
     memory    = 108,
+    heap      = 109,
 };
 }
 

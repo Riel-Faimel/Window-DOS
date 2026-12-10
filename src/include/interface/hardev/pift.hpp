@@ -13,6 +13,8 @@ enum class ProgIFIndex : u32 {
 
     PCI_Display,
 
+    PCI_Network,
+
     PCI_SerialBus,
     ISA_PS2_KM,
 

@@ -4,16 +4,9 @@
 
 using namespace mem;
 
-namespace {
-size_t byte_num_to_size(const ByteNum &bytes) {
-    const u64 value = static_cast<u64>(bytes);
-    if (value.high) return static_cast<size_t>(-1);
-    return static_cast<size_t>(value.low);
-}
-}
-
 mem_list *__window_dos_loader_struct_0x1::start = __kernel_end;
 InitPriority(init_order::physical) atomic<bool> physical_memory_lock{};
+InitPriority(init_order::physical) PhysicalPage physicalpage;
 
 PhysicalPage::PhysicalPage(){
     mem_list_root[0] = {
@@ -57,9 +50,8 @@ PhysicalPage::PhysicalPage(){
      */
     mem_list_root[0].mem.len = total_byte_num; // all free
     mem_list_root[0].mem.address = Address{0u} + total_byte_num;
-    total_bytes = byte_num_to_size(total_byte_num);
+    total_bytes = static_cast<size_t>(total_byte_num);
 }
-PhysicalPage::~PhysicalPage() {}
 
 PhysicalPage::PageStatus PhysicalPage::status() {
     PageStatus st{};
@@ -69,7 +61,7 @@ PhysicalPage::PageStatus PhysicalPage::status() {
     for (auto &node : mem_list_root.as_list()) {
         // exist == 255 is the root/accounting node, == 0 is a consumed node.
         if (node.exist != 1) continue;
-        free += byte_num_to_size(node.mem.len);
+        free += static_cast<size_t>(node.mem.len);
     }
 
     st.free_mem = free > st.total_mem ? st.total_mem : free;

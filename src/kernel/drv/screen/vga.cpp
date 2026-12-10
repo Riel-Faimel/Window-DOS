@@ -130,7 +130,6 @@ VGA_graph_mode::VGA_graph_mode(): row{this} {
     if (!frame) return;
 
     for (unsigned i = 0; i < total; ++i) frame[i] = Screen::Pixel{};
-    for (unsigned y = 0; y < 480; ++y) dirty[y] = true;
 }
 
 VGA_graph_mode::~VGA_graph_mode() {
@@ -145,55 +144,52 @@ Screen::Row &VGA_graph_mode::operator[](unsigned y) {
 
 Screen::Pixel &VGA_graph_mode::VGA_row::operator[](unsigned x) {
     if (x >= 640) x = 639;
-    scr->dirty[y] = true;
+
+    Span &span = scr->dirty[y];
+    if (x < span.lo) span.lo = static_cast<u16>(x);
+    if (x + 1u > span.hi) span.hi = static_cast<u16>(x + 1u);
+
     return scr->frame[y * 640u + x];
 }
 
 void VGA_graph_mode::flush() {
     if (!frame) return;
 
-    // 平面写：write mode 0、bit mask 全开，按 plane 逐行写。
-    vga::write_reg(vga::gc_port, 0x00, 0x00);
-    vga::write_reg(vga::gc_port, 0x01, 0x00);
-    vga::write_reg(vga::gc_port, 0x03, 0x00);
-    vga::write_reg(vga::gc_port, 0x05, 0x00);
-    vga::write_reg(vga::gc_port, 0x08, 0xFF);
-
-    u8 planes[4][vga::row_bytes];
-
+    // 先收集有脏区间的行，再把平面放到外层：一次 flush 只切 4 次
+    // Sequencer Map Mask，而不是每个脏行切 4 次。
+    // GC 的 write mode 0 / bit mask 0xFF 在 clear_screen() 之后已经就位，
+    // 这里不再重复写。
+    u16 rows[480];
+    unsigned n = 0;
     for (unsigned y = 0; y < 480; ++y) {
-        if (!dirty[y]) continue;
-
-        for (unsigned p = 0; p < 4; ++p)
-            for (unsigned b = 0; b < vga::row_bytes; ++b) planes[p][b] = 0;
-
-        const Screen::Pixel *line = frame + y * 640u;
-        for (unsigned b = 0; b < vga::row_bytes; ++b) {
-            u8 p0 = 0, p1 = 0, p2 = 0, p3 = 0;
-            for (unsigned bit = 0; bit < 8; ++bit) {
-                const u32 color =
-                    static_cast<u32>(line[b * 8u + bit]) & 0x0Fu;
-                const u8 mask = static_cast<u8>(0x80u >> bit);
-                if (color & 1u) p0 |= mask;
-                if (color & 2u) p1 |= mask;
-                if (color & 4u) p2 |= mask;
-                if (color & 8u) p3 |= mask;
-            }
-            planes[0][b] = p0;
-            planes[1][b] = p1;
-            planes[2][b] = p2;
-            planes[3][b] = p3;
-        }
-
-        for (unsigned p = 0; p < 4; ++p) {
-            vga::write_reg(vga::seq_port, 0x02, static_cast<u8>(1u << p));
-            for (unsigned b = 0; b < vga::row_bytes; ++b) {
-                vga::fb()[y * vga::row_bytes + b] = planes[p][b];
-            }
-        }
-
-        dirty[y] = false;
+        if (dirty[y].hi <= dirty[y].lo) continue;
+        rows[n++] = static_cast<u16>(y);
     }
+    if (!n) return;
+
+    for (unsigned p = 0; p < 4; ++p) {
+        vga::write_reg(vga::seq_port, 0x02, static_cast<u8>(1u << p));
+
+        for (unsigned i = 0; i < n; ++i) {
+            const unsigned y = rows[i];
+            const unsigned bx0 = dirty[y].lo >> 3;
+            const unsigned bx1 =
+                (static_cast<unsigned>(dirty[y].hi) + 7u) >> 3;
+            const Screen::Pixel *line = frame + y * 640u;
+
+            for (unsigned b = bx0; b < bx1; ++b) {
+                u8 byte = 0;
+                for (unsigned bit = 0; bit < 8; ++bit) {
+                    if (static_cast<u32>(line[b * 8u + bit]) & (1u << p))
+                        byte |= static_cast<u8>(0x80u >> bit);
+                }
+
+                vga::fb()[y * vga::row_bytes + b] = byte;
+            }
+        }
+    }
+
+    for (unsigned i = 0; i < n; ++i) dirty[rows[i]] = Span{};
 }
 
 void VGA_graph_mode::wait() {

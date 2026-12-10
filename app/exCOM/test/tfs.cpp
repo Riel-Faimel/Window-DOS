@@ -331,9 +331,38 @@ void test_names(const char *dir) {
     check(redos::cluster_delete(p) == 0, "delete mixed-case 8.3");
 
     make_path(p, sizeof p, dir, "LongFileName.txt");
-    check(redos::cluster_create(p, 0) == -1, "long name rejected (no LFN write)");
+    check(redos::cluster_create(p, 0) == 0, "create LFN long name");
+    check(list_find(dir, "LongFileName.txt", &size, &attr) &&
+          size == 0 && (attr & 0x20),
+          "LFN long name listed");
+    {
+        redos::file lf;
+        check(lf.open(p), "open LFN long name");
+        check(lf.write("LFN", 0, 3) == 3, "write LFN long name");
+        unsigned char lb[3] = {0};
+        check(lf.read(lb, 0, 3) == 3 &&
+              lb[0] == 'L' && lb[1] == 'F' && lb[2] == 'N',
+              "read LFN long name");
+        lf.close();
+    }
+    check(redos::cluster_delete(p) == 0, "delete LFN long name");
+    check(!list_find(dir, "LongFileName.txt"), "LFN long name gone");
+
     make_path(p, sizeof p, dir, "bad+name.txt");
-    check(redos::cluster_create(p, 0) == -1, "invalid 8.3 character rejected");
+    check(redos::cluster_create(p, 0) == 0, "create LFN plus name");
+    check(list_find(dir, "bad+name.txt", &size, &attr),
+          "LFN plus name listed");
+    check(redos::cluster_delete(p) == 0, "delete LFN plus name");
+
+    make_path(p, sizeof p, dir, "bad|name.txt");
+    check(redos::cluster_create(p, 0) == -1, "invalid LFN character rejected");
+
+    make_path(p, sizeof p, dir, "长文件名.txt");
+    check(redos::cluster_create(p, 0) == 0, "create non-ASCII LFN name");
+    check(list_find(dir, "????????????.txt", &size, &attr),
+          "non-ASCII LFN stored as ?");
+    make_path(p, sizeof p, dir, "????????????.txt");
+    check(redos::cluster_delete(p) == 0, "delete non-ASCII LFN name");
 
     cout << "[t] names end\n";
 }
@@ -450,8 +479,8 @@ void test_negative(const char *dir) {
     make_path(p, sizeof p, dir, "SMALL.TXT");
     check(redos::cluster_create(p, 0) == -1, "create existing fails");
 
-    make_path(p, sizeof p, dir, "LongFileName.txt");
-    check(redos::cluster_create(p, 0) == -1, "long name fails again");
+    make_path(p, sizeof p, dir, "bad|name.txt");
+    check(redos::cluster_create(p, 0) == -1, "invalid LFN character fails again");
 
     make_path(p, sizeof p, dir, ".\\SMALL.TXT");
     check(redos::cluster_delete(p) == 0, "delete through . path");

@@ -496,8 +496,6 @@ void SATA_control::off() {
 SATA::SATA(const PhysicalDiskInfo &diskinfo_, const SATA_control &ctl_, DeviceIndex port_):
 diskinfo{diskinfo_}, ctl{ctl_}, port{port_} {}
 
-void SATA::check() {}
-
 HotFunc unsigned SATA::read(void *buf, unsigned lba, unsigned lbah, unsigned count) {
     if (!buf || !count) return (unsigned)-1;
     if (count > 0xFFFFu) count = 0xFFFFu;   // SectorCount 是 16 位

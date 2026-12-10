@@ -19,7 +19,46 @@ public:
 } // namespace std
 
 namespace exception {
-    
+
+/**
+ * 模块异常基类。注意：Module 不继承 Kernel，模块错误和内核错误是两条链。
+ */
+class Module {
+public:
+    virtual ~Module() = default;
+};
+
+/**
+ * Cluster Device Manager 模块的通用错误码。这里只放跨文件系统通用的含义，
+ * 具体文件系统的错误放在派生类里。
+ */
+class CDMMod : public Module {
+public:
+    enum class Code : u32 {
+        Fault,          // 具体故障在派生类的 Fault 里
+        InvalidPath,
+        InvalidName,
+        NameTooLong,
+        PathTooDeep,
+        NotFound,
+        Exists,
+        NotDirectory,
+        IsDirectory,
+        DirectoryNotEmpty,
+        ReadOnly,
+        InvalidAttribute,
+        InvalidHandle,
+        NoSpace,
+        FileTooLarge,
+        IndexTooLarge,
+        IoError,
+        NotSupported,
+    };
+
+    Code code;
+    explicit CDMMod(Code code_) : code{code_} {}
+};
+
 class Kernel {
 public:
     virtual ~Kernel() = default;

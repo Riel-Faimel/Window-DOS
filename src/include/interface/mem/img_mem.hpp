@@ -16,8 +16,9 @@ public:
 
 class MemSpace {
     inline static char current_mark = 0;
+    inline static char root_mark = 0;
 
-    void *data;
+    void *data = nullptr;
     LocalMemSpace *local_;
     MemSpace(void *data_): data{data_}, local_{nullptr} {}
     MemSpace(void *data_, LocalMemSpace *local_):
@@ -26,16 +27,11 @@ class MemSpace {
 public:
     MemSpace(): data{nullptr}, local_{nullptr} {}
 
-    static MemSpace root() { return MemSpace{}; }
-
-    static MemSpace current() {
-        MemSpace ms{};
-        ms.data = &current_mark;
-        return ms;
-    }
+    static MemSpace root() { return MemSpace{&root_mark}; }
+    static MemSpace current() { return MemSpace{&current_mark}; }
 
     bool is_current() const { return data == &current_mark; }
-
+    bool is_root() const { return data == &root_mark; }
     LocalMemSpace *local() const { return local_; }
 };
     

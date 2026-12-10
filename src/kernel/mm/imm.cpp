@@ -1,12 +1,10 @@
 #pragma GCC optimize("O3")
 #include "_imm.hpp"
 
-void *ImageMemoryManager::MemSpaceNode::operator new(size_t) {
-    return pool.alloc();
-}
-void ImageMemoryManager::MemSpaceNode::operator delete(void *ptr) {
-    pool.dlloc(ptr);
-}
+InitPriority(init_order::memory) ImageMemoryManager imagememorymanager;
+
+void *ImageMemoryManager::MemSpaceNode::operator new(size_t) { return pool.alloc(); }
+void ImageMemoryManager::MemSpaceNode::operator delete(void *ptr) { pool.dlloc(ptr); }
 
 ImageMemoryManager::ImageMemoryManager():
 imu_l{arch::IMMModMap}, root{.sr{

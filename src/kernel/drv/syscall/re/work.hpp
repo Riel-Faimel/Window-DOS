@@ -628,8 +628,20 @@ extern "C" void cluster_create_work(ClusterCreateCall &c) {
                 if (!win) {
                     c.flag |= 1u;
                 } else {
+                    class Guard {
+                        CDMHandle *h;
+                    public:
+                        explicit Guard(CDMHandle *p) : h{p} {}
+                        ~Guard() { if (h) { try { window_manager.close(h); } catch (...) {} } }
+                        void close() {
+                            CDMHandle *p = h;
+                            h = nullptr;
+                            if (p) window_manager.close(p);
+                        }
+                    } guard{win};
+
                     const unsigned re = driverletterspace.create(win, part[1], c.attr);
-                    window_manager.close(win);
+                    guard.close();
                     c.ret = re;
                     if (re != 0) c.flag |= 1u;
                     else c.flag &= ~1u;
@@ -670,8 +682,20 @@ extern "C" void cluster_delete_work(ClusterDeleteCall &c) {
                 if (!win) {
                     c.flag |= 1u;
                 } else {
+                    class Guard {
+                        CDMHandle *h;
+                    public:
+                        explicit Guard(CDMHandle *p) : h{p} {}
+                        ~Guard() { if (h) { try { window_manager.close(h); } catch (...) {} } }
+                        void close() {
+                            CDMHandle *p = h;
+                            h = nullptr;
+                            if (p) window_manager.close(p);
+                        }
+                    } guard{win};
+
                     const unsigned re = driverletterspace.del(win, part[1]);
-                    window_manager.close(win);
+                    guard.close();
                     c.ret = re;
                     if (re != 0) c.flag |= 1u;
                     else c.flag &= ~1u;

@@ -52,6 +52,8 @@ SECTIONS {
         *(.bss.*)
         *(COMMON)
     }
+
+    . = 0x10000;
     
     /DISCARD/ : {
         *(.comment)

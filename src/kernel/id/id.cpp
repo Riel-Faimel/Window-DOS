@@ -164,6 +164,12 @@ void InterruptDistributor::reg_irq(void (*handler)(), IRQ irq_num, arch::CPUInde
         pic.mask(irq_num);
 }
 
+// reg_irq() 对从片线只装 handler、不开口子；PCI 驱动注册后用这里放行。
+// unmask() 会顺带打开 master 的 cascade（IRQ2），见 PIC::unmask。
+void InterruptDistributor::unmask(IRQ irq_num) {
+    if ((unsigned)irq_num < 16) pic.unmask(irq_num);
+}
+
 void InterruptDistributor::append_cpu(arch::CPU &cpu) {
     // 新 CPU 上线时，把已注册的全局软中断和 IRQ 回放到它的 IDT。
     for (auto &entry : int_entries) {

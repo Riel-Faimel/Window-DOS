@@ -6,6 +6,7 @@
 #include <string>
 #include "fat_cluster.hpp"
 #include "filename.hpp"
+#include "fat_error.hpp"
 
 namespace {
 
@@ -28,14 +29,18 @@ protected:
     class Cursor {
         DirResolv *dir;
         u16 cluster;
-        u32 index;
-        u32 cap;
-        bool m_bad = false;
+        u32 index = 0;
+        u32 cap = 0;
+        FatStatus m_error = FatStatus::Ok;
 
-        u32 measure() {
-            if (cluster == 0) return dir->root_entry_num;
+        FatStatus measure() {
+            if (cluster == 0) {
+                cap = dir->root_entry_num;
+                return FatStatus::Ok;
+            }
             const u16 limit = dir->cluster_limit();
-            if (cluster < 2 || cluster > limit) { m_bad = true; return 0; }
+            if (cluster < 2 || cluster > limit)
+                throw exception::FAT16{exception::FAT16::Fault::BadCluster, cluster};
 
             u32 entries = 0;
             u16 c = cluster;
@@ -47,22 +52,25 @@ protected:
                 );
 
                 auto [next, err] = dir->get_fat(c);
-                if (err) { m_bad = true; return 0; }
+                if (err != FatStatus::Ok) return err;
                 if (next >= dir->eoc()) break;
-                if (next < 2 || next > limit) { m_bad = true; return 0; }
+                if (next < 2 || next > limit)
+                    throw exception::FAT16{exception::FAT16::Fault::BadChain, c};
                 c = next;
-                if (++hops > limit) { m_bad = true; return 0; }
+                if (++hops > limit)
+                    throw exception::FAT16{exception::FAT16::Fault::BadChain, c};
             }
-            return entries;
+            cap = entries;
+            return FatStatus::Ok;
         }
 
     public:
-        Cursor(DirResolv *d, u16 c): dir{d}, cluster{c}, index{0}, cap{0} {
-            cap = measure();
+        Cursor(DirResolv *d, u16 c): dir{d}, cluster{c} {
+            m_error = measure();
         }
 
-        operator bool() const { return !m_bad && index < cap; }
-        bool bad() const { return m_bad; }
+        operator bool() const { return m_error == FatStatus::Ok && index < cap; }
+        FatStatus error() const { return m_error; }
         u32 index_at() const { return index; }
         u32 capacity() const { return cap; }
 
@@ -71,20 +79,21 @@ protected:
             return *this;
         }
 
-        rtl::pair<DIR *, bool> operator*() {
+        rtl::pair<DIR *, FatStatus> operator*() {
             return dir->dirptr(cluster, index);
         }
     };
 
-    ifMatch match_entry(Cursor &cursor, const _83Name &want83, const LFN &want) {
+    rtl::pair<ifMatch, FatStatus> match_entry(Cursor &cursor, const _83Name &want83,
+                                              const LFN &want) {
         auto [entry, err] = *cursor;
-        if (err) return ifMatch::BrokenDir;
+        if (err != FatStatus::Ok) return {ifMatch::NotFound, err};
 
         const u8 head = static_cast<u8>(entry->_8_3FN.name[0]);
-        if (head == 0x00) return ifMatch::End;
+        if (head == 0x00) return {ifMatch::End, FatStatus::Ok};
         if (head == 0xE5) {
             ++cursor;
-            return ifMatch::NotFound;
+            return {ifMatch::NotFound, FatStatus::Ok};
         }
 
         if (static_cast<u8>(entry->_8_3FN.attribute) == 0x0F) {
@@ -92,124 +101,145 @@ protected:
 
             while (cursor) {
                 auto [e, eerr] = *cursor;
-                if (eerr) return ifMatch::BrokenDir;
+                if (eerr != FatStatus::Ok) return {ifMatch::NotFound, eerr};
                 if (static_cast<u8>(e->_8_3FN.attribute) != 0x0F) break;
                 long_name.feed(e);
                 ++cursor;
             }
 
-            if (!cursor) return ifMatch::End;
+            if (cursor.error() != FatStatus::Ok)
+                return {ifMatch::NotFound, cursor.error()};
+            if (!cursor) return {ifMatch::End, FatStatus::Ok};
 
             auto [sfn, serr] = *cursor;
-            if (serr) return ifMatch::BrokenDir;
+            if (serr != FatStatus::Ok) return {ifMatch::NotFound, serr};
 
             const u8 sfn_head = static_cast<u8>(sfn->_8_3FN.name[0]);
-            if (sfn_head == 0x00) return ifMatch::End;
+            if (sfn_head == 0x00) return {ifMatch::End, FatStatus::Ok};
             if (sfn_head == 0xE5) {
                 ++cursor;
-                return ifMatch::NotFound;
+                return {ifMatch::NotFound, FatStatus::Ok};
             }
 
             if (!long_name.empty() &&
                 long_name.checksum() == _83Name{sfn}.checksum() &&
                 long_name == want)
-                return ifMatch::MatchOne;
+                return {ifMatch::MatchOne, FatStatus::Ok};
 
             const _83Name sfn_name{sfn};
-            if (sfn_name == want83) return ifMatch::MatchOne;
+            if (sfn_name == want83) return {ifMatch::MatchOne, FatStatus::Ok};
 
             ++cursor;
-            return ifMatch::NotFound;
+            return {ifMatch::NotFound, FatStatus::Ok};
         }
 
         const _83Name short_name{entry};
-        if (short_name == want83) return ifMatch::MatchOne;
+        if (short_name == want83) return {ifMatch::MatchOne, FatStatus::Ok};
 
         ++cursor;
-        return ifMatch::NotFound;
+        return {ifMatch::NotFound, FatStatus::Ok};
     }
 
-    rtl::pair<DIR*, ifMatch> find_dir_entry_at(u16 cluster, const String &filename, u32 &index) {
+    rtl::tuple<DIR*, u32, FatStatus> find_dir_entry_at(
+        u16 cluster, const String &filename, u32 &index)
+    {
         index = 0;
 
         const _83Name want83{filename};
         const LFN want{filename};
         Cursor cursor{this, cluster};
-        if (cursor.bad()) return {nullptr, ifMatch::NoCluster};
+        if (cursor.error() != FatStatus::Ok)
+            return {nullptr, 0, cursor.error()};
 
         while (cursor) {
-            switch (match_entry(cursor, want83, want)) {
-            case ifMatch::MatchOne: {
+            auto [match, err] = match_entry(cursor, want83, want);
+            if (err != FatStatus::Ok) return {nullptr, 0, err};
+
+            if (match == ifMatch::MatchOne) {
                 index = cursor.index_at();
-                auto [p, err] = dirptr(cluster, index);
-                if (err) return {p, ifMatch::NoCluster};
-                return {p, ifMatch::MatchOne};
+                auto [p, perr] = dirptr(cluster, index);
+                if (perr != FatStatus::Ok) return {nullptr, 0, perr};
+                return {p, index, FatStatus::Ok};
             }
-            case ifMatch::NotFound:
-                break;
-            case ifMatch::End:
-                return {nullptr, ifMatch::NotFound};
-            case ifMatch::BrokenDir:
-                return {nullptr, ifMatch::BrokenDir};
-            case ifMatch::NoCluster:
-            default:
-                return {nullptr, ifMatch::NoCluster};
-            }
+            if (match == ifMatch::End) return {nullptr, 0, FatStatus::NotFound};
+            // NotFound: match_entry already advanced the cursor.
         }
-        return {nullptr, ifMatch::NotFound};
+
+        if (cursor.error() != FatStatus::Ok)
+            return {nullptr, 0, cursor.error()};
+        return {nullptr, 0, FatStatus::NotFound};
     }
 
-    rtl::pair<DIR*, ifMatch> find_dir_entry(u16 cluster, const String &filename) {
+    rtl::tuple<DIR*, u32, FatStatus> find_dir_entry(
+        u16 cluster, const String &filename)
+    {
         u32 index = 0;
         return find_dir_entry_at(cluster, filename, index);
     }
 
-    bool find_free_entry(u16 cluster, u32 &slot, bool &tail) {
-        tail = false;
+    rtl::tuple<u32, bool, FatStatus> find_free_run(
+        u16 cluster, u32 need)
+    {
+        if (!need) return {0, false, FatStatus::InvalidHandle};
+
         Cursor cursor{this, cluster};
-        if (cursor.bad()) return false;
+        if (cursor.error() != FatStatus::Ok)
+            return {0, false, cursor.error()};
+
+        u32 start = 0;
+        u32 run = 0;
+        bool tail = false;
 
         while (cursor) {
             auto [e, err] = *cursor;
-            if (err) return false;
+            if (err != FatStatus::Ok) return {0, false, err};
             const u8 head = static_cast<u8>(e->_8_3FN.name[0]);
-            if (head == 0x00) {
-                slot = cursor.index_at();
-                tail = true;
-                return true;
-            }
-            if (head == 0xE5) {
-                slot = cursor.index_at();
-                return true;
+
+            if (head == 0x00 || head == 0xE5) {
+                if (!run) start = cursor.index_at();
+                if (head == 0x00) tail = true;
+                ++run;
+                if (run >= need) return {start, tail, FatStatus::Ok};
+            } else {
+                run = 0;
+                tail = false;
             }
             ++cursor;
         }
-        return false;
+
+        if (cursor.error() != FatStatus::Ok)
+            return {0, false, cursor.error()};
+        return {0, false, FatStatus::NoSpace};
     }
 
-    bool dir_is_empty(u16 cluster) {
-        if (cluster < 2) return false;
+    rtl::pair<bool, FatStatus> dir_is_empty(u16 cluster) {
+        if (cluster < 2)
+            throw exception::FAT16{exception::FAT16::Fault::BadDirectory, cluster};
 
         Cursor cursor{this, cluster};
-        if (cursor.bad()) return false;
+        if (cursor.error() != FatStatus::Ok)
+            return {false, cursor.error()};
 
         while (cursor) {
             auto [e, err] = *cursor;
-            if (err) return false;
+            if (err != FatStatus::Ok) return {false, err};
             const u8 head = static_cast<u8>(e->_8_3FN.name[0]);
-            if (head == 0x00) return true;
+            if (head == 0x00) return {true, FatStatus::Ok};
             if (head == 0xE5 || head == '.') {
                 ++cursor;
                 continue;
             }
-            return false;
+            return {false, FatStatus::Ok};
         }
-        return true;
+
+        if (cursor.error() != FatStatus::Ok)
+            return {false, cursor.error()};
+        return {true, FatStatus::Ok};
     }
 
 protected:
     DirResolv() : ClusterView<DirResolv<T>>{} {}
-    ~DirResolv(){}
+    ~DirResolv() = default;
 
     void init(size_t rootdir_start, size_t rootdir_size, u16 root_entries,
               unsigned bytes_per_sector, size_t cache_size = 4) {
@@ -224,12 +254,14 @@ protected:
         ClusterView<DirResolv<T>>::init(cache_size, bytes_per_sector);
     }
 
-    rtl::pair<DIR*, DirResolvException> resolv_dir(String path, u16 &dir_cluster, u16 &dir_index) {
+    rtl::tuple<DIR*, u16, u16, FatStatus> resolv_dir(
+        String path, u16 &dir_cluster, u16 &dir_index)
+    {
         dir_cluster = 0;
         dir_index = 0;
 
         Path cursor{rtl::move(path)};
-        if (!cursor) return {&root_entry, DirResolvException::NoException};
+        if (!cursor) return {&root_entry, 0, 0, FatStatus::Ok};
 
         String seg = *cursor;
         ++cursor;
@@ -238,14 +270,15 @@ protected:
         u16 parents[128];
         unsigned depth = 0;
 
-        auto target = [&]() -> rtl::pair<DIR*, DirResolvException> {
-            if (current == 0) return {&root_entry, DirResolvException::NoException};
+        auto target = [&]() -> rtl::tuple<DIR*, u16, u16, FatStatus> {
+            if (current == 0)
+                return {&root_entry, 0, 0, FatStatus::Ok};
 
             u8 *raw = reinterpret_cast<u8 *>(&scratch_entry);
             for (unsigned i = 0; i < sizeof(DIR); ++i) raw[i] = 0;
             scratch_entry._8_3FN.attribute.dir = 1;
             scratch_entry._8_3FN.first_cluster_low = current;
-            return {&scratch_entry, DirResolvException::NoException};
+            return {&scratch_entry, 0, 0, FatStatus::Ok};
         };
 
         while (true) {
@@ -258,29 +291,30 @@ protected:
                 if (!more) return target();
             } else {
                 u32 index = 0;
-                auto [entry, err] = find_dir_entry_at(current, seg, index);
-                if (err == ifMatch::NotFound)
-                    return {nullptr, DirResolvException::FindFileFailed};
-                if (err != ifMatch::MatchOne)
-                    return {nullptr, DirResolvException::ClusterMissFault};
+                auto [entry, idx, err] = find_dir_entry_at(current, seg, index);
+                if (err == FatStatus::NotFound)
+                    return {nullptr, 0, 0, FatStatus::NotFound};
+                if (err != FatStatus::Ok)
+                    return {nullptr, 0, 0, err};
 
                 const bool is_dir = entry->_8_3FN.attribute.dir;
                 const u16 first = entry->_8_3FN.first_cluster_low;
 
                 if (!more) {
                     if (is_dir && first < 2)
-                        return {nullptr, DirResolvException::ClusterMissFault};
-                    if (index > 0xFFFF)
-                        return {nullptr, DirResolvException::DirBrokenFault};
+                        throw exception::FAT16{exception::FAT16::Fault::BadDirectory, first};
+                    if (idx > 0xFFFF)
+                        return {nullptr, 0, 0, FatStatus::IndexTooLarge};
                     dir_cluster = current;
-                    dir_index = static_cast<u16>(index);
-                    return {entry, DirResolvException::NoException};
+                    dir_index = static_cast<u16>(idx);
+                    return {entry, current, static_cast<u16>(idx), FatStatus::Ok};
                 }
 
-                if (!is_dir || first < 2)
-                    return {nullptr, DirResolvException::AsDirectoryFailed};
+                if (!is_dir) return {nullptr, 0, 0, FatStatus::NotDirectory};
+                if (first < 2)
+                    throw exception::FAT16{exception::FAT16::Fault::BadDirectory, first};
                 if (depth >= 128)
-                    return {nullptr, DirResolvException::DirBrokenFault};
+                    return {nullptr, 0, 0, FatStatus::PathTooDeep};
 
                 parents[depth++] = current;
                 current = first;
@@ -293,7 +327,7 @@ protected:
         }
     }
 
-    rtl::pair<DIR*, DirResolvException> resolv_dir(String path) {
+    rtl::tuple<DIR*, u16, u16, FatStatus> resolv_dir(String path) {
         u16 cluster = 0;
         u16 index = 0;
         return resolv_dir(rtl::move(path), cluster, index);
@@ -314,8 +348,12 @@ public:
     }
     inline u16 cluster_limit() { return static_cast<T *>(this)->cluster_limit(); }
     inline u16 eoc() { return static_cast<T *>(this)->eoc(); }
-    inline rtl::pair<u16, bool> get_fat(u16 cluster) { return static_cast<T *>(this)->get_fat(cluster); }
-    inline bool grow(u16 &head, unsigned need) { return static_cast<T *>(this)->grow(head, need); }
+    inline rtl::pair<u16, FatStatus> get_fat(u16 cluster) {
+        return static_cast<T *>(this)->get_fat(cluster);
+    }
+    inline rtl::tuple<u16, u16, FatStatus> grow(u16 &head, unsigned need) {
+        return static_cast<T *>(this)->grow(head, need);
+    }
 };
 
 }

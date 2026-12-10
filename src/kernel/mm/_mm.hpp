@@ -4,5 +4,6 @@
 #include "krnlheap.hpp"
 #include <global/new.hpp>
 #include <global/macro.hpp>
+#include <global/init.hpp>
 #include <HL/function>
 #include <exception>

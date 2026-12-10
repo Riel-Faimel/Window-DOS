@@ -1,13 +1,9 @@
 #pragma GCC optimize("O3")
 #include "_mm.hpp"
-#include <global/init.hpp>
 
 using namespace mem;
 
-InitPriority(init_order::memory) PhysicalPage physicalpage;
-InitPriority(init_order::memory) ImageMemoryManager imagememorymanager;
 InitPriority(init_order::memory) MemoryManager memorymanager;
-InitPriority(init_order::memory) KernelHeap heap;
 
 bool MemoryManager::grow() {
     constexpr size_t page_size = 4096u;

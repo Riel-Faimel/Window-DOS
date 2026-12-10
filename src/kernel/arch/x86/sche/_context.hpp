@@ -13,5 +13,5 @@ extern "C" {
     void basic_time_handler();
 }
 namespace {
-constexpr size_t thread_stack_size = 4096;
+constexpr size_t thread_stack_size = 32 * 1024;
 }

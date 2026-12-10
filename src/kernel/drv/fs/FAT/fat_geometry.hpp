@@ -130,12 +130,14 @@ struct FatGeometry {
                 e0 = static_cast<u16>(b0 | ((b1 & 0x0F) << 8));
                 e1 = static_cast<u16>(((b1 >> 4) | (b2 << 4)) & 0x0FFF);
                 if (e0 != (0xF00 | media)) continue;
-                if (e1 < 0xFF8) continue;
+                // FAT[1] bit 11 is the clean-shutdown flag.  A dirty volume has
+                // it clear, so compare with the clean bit forced on.
+                if ((e1 | 0x0800) < 0xFF8) continue;
             } else {
                 e0 = static_cast<u16>(raw[0] | (raw[1] << 8));
                 e1 = static_cast<u16>(raw[2] | (raw[3] << 8));
                 if (e0 != (0xFF00 | media)) continue;
-                if (e1 < 0xFFF8) continue;
+                if ((e1 | 0x8000) < 0xFFF8) continue;
             }
 
             read_copy = static_cast<u16>(copy);

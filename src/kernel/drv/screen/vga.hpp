@@ -45,8 +45,14 @@ class VGA_graph_mode final : public Screen {
         Pixel &operator[](unsigned x) override;
     };
 
+    /** 每行的半开脏区间 [lo, hi)；空区间 hi <= lo。 */
+    struct Span {
+        u16 lo = 640;
+        u16 hi = 0;
+    };
+
     Pixel *frame = nullptr;
-    bool dirty[480] = {};
+    Span dirty[480];
     VGA_row row;
 
 public:

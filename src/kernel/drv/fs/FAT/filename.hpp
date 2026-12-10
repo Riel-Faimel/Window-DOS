@@ -181,7 +181,8 @@ class LFN {
         if (n > 255) n = 255;
 
         char *fresh = new char[n + 1];
-        for (unsigned i = 0; i < n; ++i) fresh[i] = s[i];
+        for (unsigned i = 0; i < n; ++i)
+            fresh[i] = (static_cast<u8>(s[i]) < 0x80) ? s[i] : '?';
         fresh[n] = '\0';
 
         delete[] m_text;
@@ -244,10 +245,9 @@ public:
 
     void feed(DIR *e) {
         const unsigned order = e->LFN.order_index & 0x1F;
-        if (!order || order > 19) return;
+        if (!order || order > 20) return;
 
         const unsigned base = (order - 1) * 13;
-        if (base + 13 > 255) return;
 
         if (!m_text) m_text = new char[256]{};
 
@@ -261,6 +261,7 @@ public:
                 const u16 code = chunks[c][i];
                 if (stop) continue;
                 if (code == 0 || code == 0xFFFF) { stop = true; continue; }
+                if (at >= 255) { stop = true; continue; }
                 m_text[at++] = (code < 0x80) ? static_cast<char>(code) : '?';
             }
         }

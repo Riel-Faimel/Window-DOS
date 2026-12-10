@@ -1,7 +1,8 @@
 #include "imm.hpp"
-#include <arch/cpu.hpp>
 #include "phy.hpp"
 #include <global/new.hpp>
+#include <global/init.hpp>
+#include <arch/cpu.hpp>
 
 using namespace mem;
 

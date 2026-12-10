@@ -126,7 +126,7 @@ void GraphicsConsole::write(const char *buf, size_t len) {
     for (size_t i = 0; i < len; ++i) {
         const char ch = buf[i];
         if (ch == '\n') { newline(); flush_now = true; continue; }
-        if (ch == '\r') { erase_cursor(); cx = 0; continue; }
+        if (ch == '\r') { erase_cursor(); cx = 0; flush_now = true; continue; }
         if (ch == '\b') {
             erase_cursor();
             if (cx > 0) {
@@ -134,6 +134,9 @@ void GraphicsConsole::write(const char *buf, size_t len) {
                 grid[cy][cx] = ' ';
                 draw_cell(cx, cy);
             }
+            // 单独一个退格只改光标/一个单元格，必须立即提交，
+            // 否则要等到下一次换行或普通字符才刷新到屏幕。
+            flush_now = true;
             continue;
         }
         put(ch);

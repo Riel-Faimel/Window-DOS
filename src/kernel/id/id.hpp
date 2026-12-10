@@ -11,6 +11,9 @@ enum class IRQ : unsigned char {
     cascade = 2,
     COM1 = 3,
     COM2 = 4,
+    // PCI INTx 线由 BIOS 路由（本机常见 10/11），实际值从配置空间 0x3C 读。
+    PCI_10 = 10,
+    PCI_11 = 11,
     PS_2 = 12,
     ATA_Master = 14,
     ATA_Slave = 15,
@@ -63,6 +66,11 @@ public:
     InterruptDistributor();
     void reg_int(void (*handler)(), unsigned irq_num, arch::CPUIndex cpuid = arch::CPUIndex{0xFFFF});
     void reg_irq(void (*handler)(), IRQ irq_num, arch::CPUIndex cpuid = arch::CPUIndex{0xFFFF});
+    /**
+     * 打开一条已经注册过 handler 的 IRQ 线。
+     * reg_irq() 对从片线（>=8）保持保守屏蔽，PCI 设备注册后用它放行。
+     */
+    void unmask(IRQ irq_num);
     void append_cpu(arch::CPU &cpu);
 };
 

@@ -59,12 +59,20 @@ void WindowManager::close(SDMHandle *h) {
 CDMHandle *WindowManager::cdm_open(String path) {
 
     auto *h = new CDMHandle{0, 0};
-    const unsigned result = driverletterspace.open(h, path);
-    if (result != 0) {
-        delete h;
-        return nullptr;
-    }
 
+    class Pending {
+        CDMHandle *p;
+        bool committed = false;
+    public:
+        explicit Pending(CDMHandle *v) : p{v} {}
+        ~Pending() { if (!committed) delete p; }
+        void commit() { committed = true; }
+    } pending{h};
+
+    const unsigned result = driverletterspace.open(h, path);
+    if (result != 0) return nullptr;
+
+    pending.commit();
     append(h);
     return h;
 }

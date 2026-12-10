@@ -27,7 +27,7 @@ TaskManager::MainLoader::load(CDMHandle *win) {
         } catch (const exception::MemDie &) {
             return {TaskManager::MainLoader::ExceptionCode::NoMemory, nullptr};
         } catch (int code) {
-            kout << "[TM] <exception> MZ load failed: " << code << '\n';
+            kout << "[TM] <exception> FPL load failed: " << code << '\n';
             return {TaskManager::MainLoader::ExceptionCode::UnknowFormat, nullptr};
         }
 

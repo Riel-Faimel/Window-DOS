@@ -3,6 +3,7 @@
 #include <global/type.hpp>
 #include <HL/list>
 #include <HL/utility>
+#include "fat_error.hpp"
 
 namespace {
 
@@ -22,19 +23,20 @@ class SectorCache {
         for (auto& e : m_cache) if (e.sector == sector) return &e;
         return nullptr;
     }
-    CacheObj* load(u32 sector) {
+    rtl::pair<CacheObj*, FatStatus> load(u32 sector) {
         if (m_cache.get_size() >= m_max) {
             CacheObj &it = *m_cache.begin();
-            if (it.dirty && disk_write(it.data, it.sector, 1) == (unsigned)-1) return nullptr;
+            if (it.dirty && disk_write(it.data, it.sector, 1) == (unsigned)-1)
+                return {nullptr, FatStatus::IoError};
             m_cache.remove(&it);
         }
         CacheObj *e = m_cache.space_append();
         new (e) CacheObj{sector, {}, false};
         if (disk_read(&e->data, sector, 1) == (unsigned)-1) {
             m_cache.remove(e);
-            return nullptr;
+            return {nullptr, FatStatus::IoError};
         }
-        return e;
+        return {e, FatStatus::Ok};
     }
     inline unsigned disk_read(void* b, u32 s, u32 c) { return static_cast<T *>(this)->disk_read(b, s, c); }
     inline unsigned disk_write(void* b, u32 s, u32 c) { return static_cast<T *>(this)->disk_write(b, s, c); }
@@ -42,32 +44,39 @@ protected:
     SectorCache() = default;
     ~SectorCache() {
         for (auto &e : m_cache)
-        if (e.dirty) disk_write(e.data, e.sector, 1);
+            if (e.dirty) disk_write(e.data, e.sector, 1);
     }
 
-    u8* sector(u32 sector, bool dirty = false) {
+    rtl::pair<u8*, FatStatus> sector(u32 sector, bool dirty = false) {
         CacheObj* e = find(sector);
-        if (!e) e = load(sector);
-        if (e && dirty) e->dirty = true;
-        return e ? e->data : nullptr;
+        if (!e) {
+            auto [loaded, err] = load(sector);
+            if (err != FatStatus::Ok) return {nullptr, err};
+            e = loaded;
+        }
+        if (dirty) e->dirty = true;
+        return {e->data, FatStatus::Ok};
     }
 
-    bool flush() {
+    FatStatus flush() {
         for (auto &e : m_cache) {
-            if (e.dirty && disk_write(e.data, e.sector, 1) == (unsigned)-1) return false;
+            if (e.dirty && disk_write(e.data, e.sector, 1) == (unsigned)-1)
+                return FatStatus::IoError;
             e.dirty = false;
         }
-        return true;
+        return FatStatus::Ok;
     }
 
-    bool invalidate(u32 sector) {
-        for (auto &it : m_cache)
-        if (it.sector == sector) {
-            if (it.dirty && disk_write(it.data, it.sector, 1) == (unsigned)-1) return false;
-            m_cache.remove(&it);
-            return true;
+    FatStatus invalidate(u32 sector) {
+        for (auto &it : m_cache) {
+            if (it.sector == sector) {
+                if (it.dirty && disk_write(it.data, it.sector, 1) == (unsigned)-1)
+                    return FatStatus::IoError;
+                m_cache.remove(&it);
+                return FatStatus::Ok;
+            }
         }
-        return true;
+        return FatStatus::Ok;
     }
     size_t dirty_sectors() {
         size_t n = 0;
@@ -96,18 +105,21 @@ class SectorView : public SectorCache<T> {
     u32 sector_at(size_t offset) {
         return static_cast<u32>(offset / sector_bytes() + sector_start);
     }
-    rtl::pair<u8 *, bool> ptr_of(size_t offset, bool dirty) {
+    rtl::pair<u8 *, FatStatus> ptr_of(size_t offset, bool dirty) {
         auto sec = sector_at(offset);
-        if (sec >= sector_start + sector_count) return {nullptr, true};
+        if (sec >= sector_start + sector_count)
+            throw exception::FAT16{exception::FAT16::Fault::BadIndex};
 
-        u8 *p = sector(sec, dirty);
-        if (!p) return {nullptr, true};
+        auto [p, err] = sector(sec, dirty);
+        if (err != FatStatus::Ok) return {nullptr, err};
 
-        return {p + offset % sector_bytes(), false};
+        return {p + offset % sector_bytes(), FatStatus::Ok};
     }
+public:
+    FatStatus flush() { return SectorCache<T>::flush(); }
 protected:
-    rtl::pair<u8 *, bool>ptr(size_t offset) { return ptr_of(offset, false); }
-    rtl::pair<u8 *, bool>ptr_mut(size_t offset) { return ptr_of(offset, true); }
+    rtl::pair<u8 *, FatStatus> ptr(size_t offset) { return ptr_of(offset, false); }
+    rtl::pair<u8 *, FatStatus> ptr_mut(size_t offset) { return ptr_of(offset, true); }
 protected:
     SectorView(): SectorCache<T>{} {}
 
@@ -117,17 +129,16 @@ protected:
         set_sector_size(bytes_per_sector);
         set_max_cache(max_cache);
     }
-    rtl::pair<u8, bool> get(size_t offset) {
+    rtl::pair<u8, FatStatus> get(size_t offset) {
         auto [p, error] = ptr(offset);
-        return {(u8)(p ? *p : 0), error};
+        if (error != FatStatus::Ok) return {0, error};
+        return {*p, FatStatus::Ok};
     }
-    bool set(size_t offset, u8 v) {
+    FatStatus set(size_t offset, u8 v) {
         auto [p, error] = ptr_mut(offset);
-        if (error) return true;
-        else {
-            *p = v;
-            return false;
-        }
+        if (error != FatStatus::Ok) return error;
+        *p = v;
+        return FatStatus::Ok;
     }
 };
 

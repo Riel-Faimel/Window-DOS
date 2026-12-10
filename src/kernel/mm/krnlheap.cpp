@@ -1,7 +1,7 @@
 #pragma GCC optimize("O3")
 #include "_krnlheap.hpp"
 
-using namespace mem;
+InitPriority(init_order::heap) KernelHeap heap;
 
 KernelHeap::KernelHeap(): KernelHeapFormat{} {}
 
